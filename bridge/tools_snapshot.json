@@ -1,0 +1,1049 @@
+{
+  "tools": [
+    {
+      "name": "get_status",
+      "title": "Tekla status",
+      "description": "The Tekla Structures session: version, open model (name, folder), project info, current phase, selection count. Start here.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {}
+      },
+      "annotations": {
+        "title": "Tekla status",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "query_objects",
+      "title": "Query objects",
+      "description": "Find model objects by type and filters (name, profile, material, class; * wildcards, else contains). detail=count for a quick total on big models, summary (default) for rows, full adds report and user properties.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "part",
+              "beam",
+              "column",
+              "plate",
+              "polybeam",
+              "assembly",
+              "bolt",
+              "weld",
+              "grid",
+              "component",
+              "all"
+            ],
+            "description": "Object type (default part)"
+          },
+          "name": {
+            "type": "string",
+            "description": "Name filter"
+          },
+          "profile": {
+            "type": "string",
+            "description": "Profile filter, e.g. HEA*"
+          },
+          "material": {
+            "type": "string",
+            "description": "Material filter"
+          },
+          "class": {
+            "type": "string",
+            "description": "Class filter (exact)"
+          },
+          "phase": {
+            "type": "integer",
+            "description": "Phase number"
+          },
+          "detail": {
+            "type": "string",
+            "enum": [
+              "count",
+              "summary",
+              "full"
+            ],
+            "description": "Row detail"
+          },
+          "limit": {
+            "type": "integer",
+            "description": "Max rows returned (default 200)"
+          },
+          "offset": {
+            "type": "integer",
+            "description": "Rows to skip, for paging"
+          }
+        }
+      },
+      "annotations": {
+        "title": "Query objects",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "get_selection",
+      "title": "Get selection",
+      "description": "Objects the user has selected in Tekla Structures (ids and summary rows).",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "detail": {
+            "type": "string",
+            "enum": [
+              "summary",
+              "full"
+            ],
+            "description": "Row detail"
+          },
+          "limit": {
+            "type": "integer",
+            "description": "Max rows returned (default 200)"
+          }
+        }
+      },
+      "annotations": {
+        "title": "Get selection",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "get_object_info",
+      "title": "Object info",
+      "description": "Everything about objects by id: type, name, profile, material, class, points, position, phase, length, weight, area, volume, assembly, user properties.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "ids": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            },
+            "description": "Object ids (from query_objects, get_selection or a create tool)"
+          }
+        },
+        "required": [
+          "ids"
+        ]
+      },
+      "annotations": {
+        "title": "Object info",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "get_report_properties",
+      "title": "Report properties",
+      "description": "Read Tekla report properties of objects, e.g. WEIGHT, LENGTH, PROFILE, ASSEMBLY_POS, CAST_UNIT_POS, NUMBER, or a user property name.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "ids": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            },
+            "description": "Object ids (from query_objects, get_selection or a create tool)"
+          },
+          "properties": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Report property names"
+          }
+        },
+        "required": [
+          "ids",
+          "properties"
+        ]
+      },
+      "annotations": {
+        "title": "Report properties",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "list_phases",
+      "title": "List phases",
+      "description": "Phases of the model (number, name, comment, current).",
+      "inputSchema": {
+        "type": "object",
+        "properties": {}
+      },
+      "annotations": {
+        "title": "List phases",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "list_drawings",
+      "title": "List drawings",
+      "description": "Drawings of the model (type, name, mark, titles). Needs the Tekla drawing API to answer.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "limit": {
+            "type": "integer",
+            "description": "Max rows returned (default 200)"
+          }
+        }
+      },
+      "annotations": {
+        "title": "List drawings",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "create_beam",
+      "title": "Create beam",
+      "description": "Create a beam (or column, panel, footing) between two points in mm. Returns its id.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "start": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            },
+            "minItems": 2,
+            "maxItems": 3,
+            "description": "Start point [x, y, z] mm"
+          },
+          "end": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            },
+            "minItems": 2,
+            "maxItems": 3,
+            "description": "End point [x, y, z] mm"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "beam",
+              "column",
+              "panel",
+              "strip_footing",
+              "pad_footing"
+            ],
+            "description": "Beam type (default beam)"
+          },
+          "name": {
+            "type": "string",
+            "description": "Part name, e.g. BEAM"
+          },
+          "profile": {
+            "type": "string",
+            "description": "Profile from the profile catalog, e.g. HEA300, IPE200, PL20*200"
+          },
+          "material": {
+            "type": "string",
+            "description": "Material from the material catalog, e.g. S235JR, C30/37"
+          },
+          "class": {
+            "type": "string",
+            "description": "Class number as text (colour in Tekla), e.g. 3"
+          },
+          "finish": {
+            "type": "string",
+            "description": "Finish"
+          },
+          "depth": {
+            "type": "string",
+            "enum": [
+              "MIDDLE",
+              "FRONT",
+              "BEHIND"
+            ],
+            "description": "Position depth"
+          },
+          "plane": {
+            "type": "string",
+            "enum": [
+              "MIDDLE",
+              "LEFT",
+              "RIGHT"
+            ],
+            "description": "Position on plane"
+          },
+          "rotation": {
+            "type": "string",
+            "enum": [
+              "FRONT",
+              "TOP",
+              "BACK",
+              "BELOW"
+            ],
+            "description": "Position rotation"
+          },
+          "depth_offset": {
+            "type": "number",
+            "description": "mm"
+          },
+          "plane_offset": {
+            "type": "number",
+            "description": "mm"
+          },
+          "rotation_offset": {
+            "type": "number",
+            "description": "degrees"
+          }
+        },
+        "required": [
+          "start",
+          "end"
+        ]
+      },
+      "annotations": {
+        "title": "Create beam",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "create_column",
+      "title": "Create column",
+      "description": "Create a column standing on a base point, height in mm (default 3000). Returns its id.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "base": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            },
+            "minItems": 2,
+            "maxItems": 3,
+            "description": "Base point [x, y, z] mm"
+          },
+          "height": {
+            "type": "number",
+            "description": "Height mm (default 3000)"
+          },
+          "name": {
+            "type": "string",
+            "description": "Part name, e.g. BEAM"
+          },
+          "profile": {
+            "type": "string",
+            "description": "Profile from the profile catalog, e.g. HEA300, IPE200, PL20*200"
+          },
+          "material": {
+            "type": "string",
+            "description": "Material from the material catalog, e.g. S235JR, C30/37"
+          },
+          "class": {
+            "type": "string",
+            "description": "Class number as text (colour in Tekla), e.g. 3"
+          },
+          "finish": {
+            "type": "string",
+            "description": "Finish"
+          },
+          "depth": {
+            "type": "string",
+            "enum": [
+              "MIDDLE",
+              "FRONT",
+              "BEHIND"
+            ],
+            "description": "Position depth"
+          },
+          "plane": {
+            "type": "string",
+            "enum": [
+              "MIDDLE",
+              "LEFT",
+              "RIGHT"
+            ],
+            "description": "Position on plane"
+          },
+          "rotation": {
+            "type": "string",
+            "enum": [
+              "FRONT",
+              "TOP",
+              "BACK",
+              "BELOW"
+            ],
+            "description": "Position rotation"
+          },
+          "depth_offset": {
+            "type": "number",
+            "description": "mm"
+          },
+          "plane_offset": {
+            "type": "number",
+            "description": "mm"
+          },
+          "rotation_offset": {
+            "type": "number",
+            "description": "degrees"
+          }
+        },
+        "required": [
+          "base"
+        ]
+      },
+      "annotations": {
+        "title": "Create column",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "create_plate",
+      "title": "Create plate",
+      "description": "Create a contour plate (or concrete slab) from 3+ corner points in mm. profile is the thickness, e.g. PL20 or 200.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "points": {
+            "type": "array",
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "number"
+              }
+            },
+            "description": "Corner points [[x, y, z], ...] mm, in order"
+          },
+          "name": {
+            "type": "string",
+            "description": "Part name, e.g. BEAM"
+          },
+          "profile": {
+            "type": "string",
+            "description": "Profile from the profile catalog, e.g. HEA300, IPE200, PL20*200"
+          },
+          "material": {
+            "type": "string",
+            "description": "Material from the material catalog, e.g. S235JR, C30/37"
+          },
+          "class": {
+            "type": "string",
+            "description": "Class number as text (colour in Tekla), e.g. 3"
+          },
+          "finish": {
+            "type": "string",
+            "description": "Finish"
+          },
+          "depth": {
+            "type": "string",
+            "enum": [
+              "MIDDLE",
+              "FRONT",
+              "BEHIND"
+            ],
+            "description": "Position depth"
+          },
+          "plane": {
+            "type": "string",
+            "enum": [
+              "MIDDLE",
+              "LEFT",
+              "RIGHT"
+            ],
+            "description": "Position on plane"
+          },
+          "rotation": {
+            "type": "string",
+            "enum": [
+              "FRONT",
+              "TOP",
+              "BACK",
+              "BELOW"
+            ],
+            "description": "Position rotation"
+          },
+          "depth_offset": {
+            "type": "number",
+            "description": "mm"
+          },
+          "plane_offset": {
+            "type": "number",
+            "description": "mm"
+          },
+          "rotation_offset": {
+            "type": "number",
+            "description": "degrees"
+          }
+        },
+        "required": [
+          "points"
+        ]
+      },
+      "annotations": {
+        "title": "Create plate",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "create_grid",
+      "title": "Create grid",
+      "description": "Create a grid. Coordinates are Tekla grid strings in mm, e.g. x = 0 4000 2*6000, z = 0 3500 7000; labels like A B C, 1 2 3.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "x": {
+            "type": "string",
+            "description": "X coordinates, e.g. 0 6000 6000"
+          },
+          "y": {
+            "type": "string",
+            "description": "Y coordinates"
+          },
+          "z": {
+            "type": "string",
+            "description": "Z levels (default 0)"
+          },
+          "labels_x": {
+            "type": "string",
+            "description": "X labels, e.g. 1 2 3"
+          },
+          "labels_y": {
+            "type": "string",
+            "description": "Y labels, e.g. A B C"
+          },
+          "labels_z": {
+            "type": "string",
+            "description": "Level labels"
+          },
+          "origin": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            },
+            "minItems": 2,
+            "maxItems": 3,
+            "description": "Origin [x, y, z] mm"
+          }
+        },
+        "required": [
+          "x",
+          "y"
+        ]
+      },
+      "annotations": {
+        "title": "Create grid",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "create_bolts",
+      "title": "Create bolt group",
+      "description": "Bolt parts together: a bolt array from first to second point, spacing lists in mm (dist_x along the line, dist_y across).",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "bolt_to": {
+            "type": "integer",
+            "description": "Main part id (bolted to)"
+          },
+          "bolted": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            },
+            "description": "Part ids to be bolted (first one required)"
+          },
+          "first": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            },
+            "minItems": 2,
+            "maxItems": 3,
+            "description": "First point mm"
+          },
+          "second": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            },
+            "minItems": 2,
+            "maxItems": 3,
+            "description": "Second point mm"
+          },
+          "size": {
+            "type": "number",
+            "description": "Bolt diameter mm (default 20)"
+          },
+          "standard": {
+            "type": "string",
+            "description": "Bolt standard (default 7990)"
+          },
+          "dist_x": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            },
+            "description": "Spacing along the line mm (default [100])"
+          },
+          "dist_y": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            },
+            "description": "Spacing across mm (default [0])"
+          },
+          "site": {
+            "type": "boolean",
+            "description": "Site bolts (default true); false = workshop"
+          },
+          "tolerance": {
+            "type": "number",
+            "description": "Hole tolerance mm (default 2)"
+          }
+        },
+        "required": [
+          "bolt_to",
+          "bolted",
+          "first",
+          "second"
+        ]
+      },
+      "annotations": {
+        "title": "Create bolt group",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "create_weld",
+      "title": "Create weld",
+      "description": "Weld a secondary part to a main part (fillet by default).",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "main": {
+            "type": "integer",
+            "description": "Main part id"
+          },
+          "secondary": {
+            "type": "integer",
+            "description": "Secondary part id"
+          },
+          "size": {
+            "type": "number",
+            "description": "Weld size mm (default 6)"
+          },
+          "type": {
+            "type": "string",
+            "description": "Weld type above, e.g. WELD_TYPE_FILLET (default)"
+          },
+          "shop": {
+            "type": "boolean",
+            "description": "Shop weld (default true); false = site"
+          }
+        },
+        "required": [
+          "main",
+          "secondary"
+        ]
+      },
+      "annotations": {
+        "title": "Create weld",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "modify_parts",
+      "title": "Modify parts",
+      "description": "Change parts: name, profile, material, class, finish, position; beams also start / end points (mm).",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "ids": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            },
+            "description": "Object ids (from query_objects, get_selection or a create tool)"
+          },
+          "start": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            },
+            "minItems": 2,
+            "maxItems": 3,
+            "description": "New start point (beams)"
+          },
+          "end": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            },
+            "minItems": 2,
+            "maxItems": 3,
+            "description": "New end point (beams)"
+          },
+          "name": {
+            "type": "string",
+            "description": "Part name, e.g. BEAM"
+          },
+          "profile": {
+            "type": "string",
+            "description": "Profile from the profile catalog, e.g. HEA300, IPE200, PL20*200"
+          },
+          "material": {
+            "type": "string",
+            "description": "Material from the material catalog, e.g. S235JR, C30/37"
+          },
+          "class": {
+            "type": "string",
+            "description": "Class number as text (colour in Tekla), e.g. 3"
+          },
+          "finish": {
+            "type": "string",
+            "description": "Finish"
+          },
+          "depth": {
+            "type": "string",
+            "enum": [
+              "MIDDLE",
+              "FRONT",
+              "BEHIND"
+            ],
+            "description": "Position depth"
+          },
+          "plane": {
+            "type": "string",
+            "enum": [
+              "MIDDLE",
+              "LEFT",
+              "RIGHT"
+            ],
+            "description": "Position on plane"
+          },
+          "rotation": {
+            "type": "string",
+            "enum": [
+              "FRONT",
+              "TOP",
+              "BACK",
+              "BELOW"
+            ],
+            "description": "Position rotation"
+          },
+          "depth_offset": {
+            "type": "number",
+            "description": "mm"
+          },
+          "plane_offset": {
+            "type": "number",
+            "description": "mm"
+          },
+          "rotation_offset": {
+            "type": "number",
+            "description": "degrees"
+          }
+        },
+        "required": [
+          "ids"
+        ]
+      },
+      "annotations": {
+        "title": "Modify parts",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "set_user_properties",
+      "title": "Set user properties",
+      "description": "Set user-defined attributes (UDAs) on objects: properties = {name: value}; numbers stay numbers (whole numbers as integers).",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "ids": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            },
+            "description": "Object ids (from query_objects, get_selection or a create tool)"
+          },
+          "properties": {
+            "type": "object",
+            "description": "UDA name to value"
+          }
+        },
+        "required": [
+          "ids",
+          "properties"
+        ]
+      },
+      "annotations": {
+        "title": "Set user properties",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "set_phase",
+      "title": "Set phase",
+      "description": "Move objects to a phase (by phase number, see list_phases).",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "ids": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            },
+            "description": "Object ids (from query_objects, get_selection or a create tool)"
+          },
+          "phase": {
+            "type": "integer",
+            "description": "Phase number"
+          }
+        },
+        "required": [
+          "ids",
+          "phase"
+        ]
+      },
+      "annotations": {
+        "title": "Set phase",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "move_objects",
+      "title": "Move objects",
+      "description": "Move objects by a vector [dx, dy, dz] in mm.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "ids": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            },
+            "description": "Object ids (from query_objects, get_selection or a create tool)"
+          },
+          "vector": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            },
+            "minItems": 2,
+            "maxItems": 3,
+            "description": "Translation [dx, dy, dz] mm"
+          }
+        },
+        "required": [
+          "ids",
+          "vector"
+        ]
+      },
+      "annotations": {
+        "title": "Move objects",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "copy_objects",
+      "title": "Copy objects",
+      "description": "Copy objects by a vector [dx, dy, dz] in mm, count times (each copy one vector further). Returns the new ids.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "ids": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            },
+            "description": "Object ids (from query_objects, get_selection or a create tool)"
+          },
+          "vector": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            },
+            "minItems": 2,
+            "maxItems": 3,
+            "description": "Translation [dx, dy, dz] mm"
+          },
+          "count": {
+            "type": "integer",
+            "description": "Number of copies (default 1)"
+          }
+        },
+        "required": [
+          "ids",
+          "vector"
+        ]
+      },
+      "annotations": {
+        "title": "Copy objects",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "delete_objects",
+      "title": "Delete objects",
+      "description": "Delete objects by id.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "ids": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            },
+            "description": "Object ids (from query_objects, get_selection or a create tool)"
+          }
+        },
+        "required": [
+          "ids"
+        ]
+      },
+      "annotations": {
+        "title": "Delete objects",
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "select_objects",
+      "title": "Select objects",
+      "description": "Select objects in the Tekla Structures window so the user sees them (an empty list clears the selection).",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "ids": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            },
+            "description": "Object ids (from query_objects, get_selection or a create tool)"
+          }
+        }
+      },
+      "annotations": {
+        "title": "Select objects",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "save_model",
+      "title": "Save model",
+      "description": "Save the open Tekla model.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "comment": {
+            "type": "string",
+            "description": "Save comment"
+          }
+        }
+      },
+      "annotations": {
+        "title": "Save model",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "create_report",
+      "title": "Create report",
+      "description": "Run a Tekla report template (e.g. Assembly_list, Part_list) for all objects or the given ids, to a file. Without a folder in file the report goes to the model Reports folder.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "template": {
+            "type": "string",
+            "description": "Report template name, e.g. Part_list"
+          },
+          "file": {
+            "type": "string",
+            "description": "Output file name or full path"
+          },
+          "ids": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            },
+            "description": "Object ids (from query_objects, get_selection or a create tool)"
+          },
+          "title": {
+            "type": "string",
+            "description": "Title 1"
+          }
+        },
+        "required": [
+          "template",
+          "file"
+        ]
+      },
+      "annotations": {
+        "title": "Create report",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "run_macro",
+      "title": "Run macro",
+      "description": "Run a Tekla macro (a .cs file in the macro folders) by name. Any action Tekla can do: only for clients a person watches.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "Macro file name, e.g. MyMacro.cs"
+          }
+        },
+        "required": [
+          "name"
+        ]
+      },
+      "annotations": {
+        "title": "Run macro",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "openWorldHint": false
+      }
+    }
+  ]
+}

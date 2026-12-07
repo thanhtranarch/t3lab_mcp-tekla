@@ -1,0 +1,8 @@
+<Project>
+  <!-- One output and intermediate folder per Tekla version (set before the SDK reads them): -p:TeklaVersion=2023..2026 -->
+  <PropertyGroup>
+    <TeklaVersion Condition="'$(TeklaVersion)' == ''">2025</TeklaVersion>
+    <BaseIntermediateOutputPath>$(MSBuildThisFileDirectory)..\build\obj\$(MSBuildProjectName)\$(TeklaVersion)\</BaseIntermediateOutputPath>
+    <BaseOutputPath>$(MSBuildThisFileDirectory)..\build\bin\$(TeklaVersion)\</BaseOutputPath>
+  </PropertyGroup>
+</Project>

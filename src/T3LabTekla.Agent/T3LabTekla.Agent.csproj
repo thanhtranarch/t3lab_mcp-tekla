@@ -1,0 +1,51 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    T3LabTekla.exe: the T3Lab Tekla MCP agent. It connects to the running Tekla Structures through the Open API and
+    serves the bridge on 127.0.0.1:48930-48938. One build per Tekla version (the Open API binds to its major version):
+      dotnet build src/T3LabTekla.Agent -c Release -p:TeklaVersion=2025
+    net48 is what ships. net8.0 exists only for the list-tools switch (scripts/gen_tools_snapshot.py, no Tekla needed).
+  -->
+  <PropertyGroup>
+    <TeklaVersion Condition="'$(TeklaVersion)' == ''">2025</TeklaVersion>
+    <TargetFrameworks>net48</TargetFrameworks>
+    <!-- net8.0 (2025 only) runs the list-tools switch on any OS: scripts/gen_tools_snapshot.py -->
+    <TargetFrameworks Condition="'$(TeklaVersion)' == '2025'">net48;net8.0</TargetFrameworks>
+    <OutputType>WinExe</OutputType>
+    <AssemblyName>T3LabTekla</AssemblyName>
+    <RootNamespace>T3LabTekla.Agent</RootNamespace>
+    <LangVersion>latest</LangVersion>
+    <Nullable>disable</Nullable>
+    <Version>1.0.0</Version>
+    <Company>T3Lab</Company>
+    <Product>T3Lab Tekla MCP</Product>
+    <Copyright>Copyright T3Lab</Copyright>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+    <DefineConstants>$(DefineConstants);TEKLA$(TeklaVersion)</DefineConstants>
+    <!-- Tekla 2023 ships .NET Framework 4.0 assets only; net8.0 builds just list the tools -->
+    <NoWarn>$(NoWarn);NU1701;NU1603</NoWarn>
+    <AppendTargetFrameworkToOutputPath>true</AppendTargetFrameworkToOutputPath>
+    <AutoGenerateBindingRedirects>true</AutoGenerateBindingRedirects>
+  </PropertyGroup>
+
+  <PropertyGroup>
+    <TeklaPackage Condition="'$(TeklaVersion)' == '2023'">2023.0.1</TeklaPackage>
+    <TeklaPackage Condition="'$(TeklaVersion)' == '2024'">2024.0.4</TeklaPackage>
+    <TeklaPackage Condition="'$(TeklaVersion)' == '2025'">2025.0.56177</TeklaPackage>
+    <TeklaPackage Condition="'$(TeklaVersion)' == '2026'">2026.0.4</TeklaPackage>
+  </PropertyGroup>
+
+  <Target Name="T3CheckTeklaVersion" BeforeTargets="Restore;CollectPackageReferences">
+    <Error Condition="'$(TeklaPackage)' == ''" Text="TeklaVersion must be 2023, 2024, 2025 or 2026 (got '$(TeklaVersion)')." />
+  </Target>
+
+  <ItemGroup>
+    <PackageReference Include="Tekla.Structures.Model" Version="$(TeklaPackage)" />
+    <PackageReference Include="Tekla.Structures.Drawing" Version="$(TeklaPackage)" />
+  </ItemGroup>
+
+  <ItemGroup Condition="'$(TargetFramework)' == 'net48'">
+    <Reference Include="System.Web.Extensions" />
+    <!-- Tekla 2025+ pull two versions of it: pick one, the exe gets a binding redirect -->
+    <PackageReference Include="System.Runtime.CompilerServices.Unsafe" Version="6.1.2" />
+  </ItemGroup>
+</Project>
