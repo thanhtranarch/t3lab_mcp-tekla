@@ -36,9 +36,10 @@ t3lab-revit-api (pyRevit, server `t3lab-revit`, cổng 48884–48894, `%APPDATA%
 |---|---|---|
 | Bảng màu sáng / tối, màu action, màu agent, chữ | `T3Style.cs` (Revit, CAD — giống hệt nhau trừ namespace), `t3style.rb` (SketchUp), `LIGHT/DARK/ACTIONS` trong `t3lab_agent_bar.py` | Lấy từ `HUD_PALETTES`, `ACTIONS`, `AGENTS` của t3lab-revit-api |
 | Số dòng | `FeedSize 30 · FeedShown 6 · FilesMax 30 · FilesShown 5 · AgentRows 3` | Agent Bar: `HISTORY_MAX 500`, `FILES_MAX 60`, `FEED_SHOWN 8` (cửa sổ tổng) |
-| Khung bridge | `bridge/t3lab_<host>_bridge.py` | `--agent --tier --deny --lane --queue-wait --audit`; CLI `status tools help call cursors bar connect verify` (+ `reload` ở Revit / CAD) |
+| Khung bridge | `bridge/t3lab_<host>_bridge.py` | `--agent --tier --deny --lane --queue-wait --audit` (mặc định lấy từ `settings.json` của MCP Settings, cờ / biến thắng); CLI `status tools help call cursors bar connect settings verify` (+ `reload` ở Revit / CAD) |
 | Khối activity | đoạn `# activity (T3Lab Agent Bar)` trong mỗi bridge | Giống hệt nhau; chỉ khác hằng `HOST` |
 | T3Lab Agent Bar | `bridge/t3lab_agent_bar.py` | Giống hệt nhau ở 5 repo |
+| MCP Settings | `bridge/t3lab_mcp_settings.py`, `tests/test_settings.py` | Giống hệt nhau ở 5 repo. Bản gọn MCP Control của T3Lab Lite: tab Connect (Connect all / Check / Remove / Copy config) + Settings (tier, deny, queue wait, audit, pause ở Archicad / Tekla, autostart ở Revit / AutoCAD). Mở từ ribbon **Settings** (Revit, AutoCAD `T3MCPSETTINGS`), menu Extensions › T3Lab MCP › MCP Settings (SketchUp), nút **Settings** của Agent Bar, `bridge.py settings`. Không có tool MCP: chỉ người dùng |
 | Mã lỗi | `{error_code, message, retryable, nothing_ran, hint}` | `<host>_busy`, `paused_by_user`, `tier_denied`, `tool_denied`, `<host>_not_running`, `timeout`, `bridge_error` (+ `tapir_missing` ở Archicad) |
 | Icon | T3 Space Line (32 grid, nét 2, một chi tiết cam `#EA680C`) | `T3Icons.cs` (Revit, CAD), `icons/*.svg` (SketchUp) |
 
