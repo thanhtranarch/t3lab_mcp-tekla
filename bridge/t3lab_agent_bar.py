@@ -12,7 +12,7 @@ bar reads them all:
              exports and imports; "background" when the user does not see it in a window
 The in-app bars (Revit HUD, AutoCAD palette, SketchUp dialog) show the same rows with the same words and colours
 (T3Style); this one adds the apps with no bar of their own (Archicad, Tekla) and the view across apps.
-Settings opens MCP Settings (t3lab_mcp_settings.py next to this file) for the app the bar is filtered on.
+Settings opens MCP Settings (t3lab_mcp_settings.py next to this file) for the app the bar is filtered on, else this copy's app.
 Standard library only (tkinter), Python 3.8+.
 """
 
@@ -305,16 +305,16 @@ def run():
         render(force=True)
 
     def open_settings():
-        # MCP Settings of the app shown (or the first one installed), in its own process: the bar keeps polling
+        # MCP Settings of the app the bar is filtered on, else of the app this copy belongs to; its own process
         script = os.path.join(os.path.dirname(os.path.abspath(__file__)), "t3lab_mcp_settings.py")
         if not os.path.isfile(script):
             return
-        host = state["host"] or next((h for h, folder in HOSTS if os.path.isdir(os.path.join(APPDATA, folder))), "Revit")
+        host_arg = ["--host=" + state["host"]] if state["host"] else []
         exe = sys.executable
         if os.name == "nt" and exe.lower().endswith("python.exe") and os.path.isfile(exe[:-10] + "pythonw.exe"):
             exe = exe[:-10] + "pythonw.exe"
         import subprocess
-        subprocess.Popen([exe, "-I", script, "--host=" + host], close_fds=True)
+        subprocess.Popen([exe, "-I", script] + host_arg, close_fds=True)
 
     button("Settings", open_settings)
     button("Clear", clear)

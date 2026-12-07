@@ -1,11 +1,12 @@
 """T3Lab MCP Settings: connect AI apps to a T3Lab MCP and choose what they may do there.
 
-    python -I t3lab_mcp_settings.py --host=Revit                 the window (or: python -I bridge.py settings)
+    python -I t3lab_mcp_settings.py [--host=Revit]               the window (or: python -I bridge.py settings)
     python -I t3lab_mcp_settings.py --host=Revit --dump          the settings as JSON
     python -I t3lab_mcp_settings.py --host=Revit --set tier=read deny=a,b queue_wait_s=60 audit=off paused=on autostart=off
 
 Same file in T3Lab Revit / CAD / SketchUp / Archicad / Tekla MCP (docs/agent-cursors-ui.md): a short version of T3Lab Lite's
-MCP Control. Two tabs:
+MCP Control, for one app: --host, else the app of the folder this file is in (%APPDATA%/T3LabCAD -> AutoCAD, a
+checkout -> its bridge). Two tabs:
     Connect    add the app to every AI app found (the bridge's connect = register_mcp.py), check, remove, or copy the config
     Settings   what AI apps may do (tier), blocked tools, the longest wait for a turn, the audit log, pause, start with the app
 Saved in %APPDATA%/<data folder>/settings.json. Every bridge of that app reads it before its next call; a --flag or a
@@ -50,6 +51,16 @@ def host_name(text):
     if low in ALIASES:
         return ALIASES[low]
     raise ValueError("unknown app {!r}: {}".format(text, ", ".join(HOSTS)))
+
+
+def own_host():
+    """The app this copy belongs to: its data folder (installed) or the bridge next to it (a checkout); Revit if neither."""
+    here = os.path.dirname(os.path.abspath(__file__))
+    for name, h in HOSTS.items():
+        if os.path.basename(here).lower() == h["folder"].lower() or \
+                os.path.isfile(os.path.join(here, "t3lab_{}_bridge.py".format(h["folder"][5:].lower()))):
+            return name
+    return "Revit"
 
 
 def data_dir(host, appdata=None):
@@ -206,7 +217,7 @@ def run(host):
 
     P = LIGHT
     root = tk.Tk()
-    root.title("T3Lab MCP Settings")
+    root.title("T3Lab {} MCP Settings".format(host))
     root.geometry("520x560")
     root.minsize(460, 500)
     root.configure(bg=P["bg"])
@@ -228,11 +239,7 @@ def run(host):
     state = {"host": host, "busy": False}
     header = ttk.Frame(root, padding=(12, 10, 12, 4))
     header.pack(fill="x")
-    ttk.Label(header, text="●  T3Lab MCP Settings", style="Head.TLabel").pack(side="left")
-    host_var = tk.StringVar(value=host)
-    picker = ttk.Combobox(header, textvariable=host_var, values=list(HOSTS), state="readonly", width=12)
-    picker.pack(side="right")
-    ttk.Label(header, text="App", style="Muted.TLabel").pack(side="right", padx=(0, 6))
+    ttk.Label(header, text="●  T3Lab {} MCP Settings".format(host), style="Head.TLabel").pack(side="left")
 
     tabs = ttk.Notebook(root)
     tabs.pack(fill="both", expand=True, padx=12)
@@ -385,7 +392,6 @@ def run(host):
         status.configure(text="Saved", foreground=P["ok"])
 
     ttk.Button(save_row, text="Save", style="Accent.TButton", command=save_now).pack(side="right")
-    picker.bind("<<ComboboxSelected>>", lambda e: show(host_var.get()))
     show(host)
     root.mainloop()
 
@@ -396,7 +402,7 @@ def main(argv=None):
         sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     except (AttributeError, ValueError):
         pass
-    host_arg = next((a.split("=", 1)[1] for a in argv if a.startswith("--host=")), "Revit")
+    host_arg = next((a.split("=", 1)[1] for a in argv if a.startswith("--host=")), None) or own_host()
     try:
         host = host_name(host_arg)
         if "--set" in argv:
