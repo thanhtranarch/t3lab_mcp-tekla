@@ -47,6 +47,21 @@ Kiểm tra: `python -I %APPDATA%\T3LabTekla\bridge.py status` (exit 0 = Tekla tr
 
 Build một version: `dotnet build src/T3LabTekla.Agent -c Release -p:TeklaVersion=2025` (2023, 2024, 2025, 2026).
 
+## MCP Settings
+
+Một cửa sổ nhỏ, bản gọn của MCP Control trong T3Lab Lite, giống hệt nhau ở 5 T3Lab MCP (`bridge/t3lab_mcp_settings.py`).
+Mở bằng T3Lab Agent Bar (`bridge.py bar`) (nút **Settings**), hoặc `python -I "%APPDATA%\T3LabTekla\bridge.py" settings`.
+
+| Tab | Việc |
+|---|---|
+| **Connect** | *Connect all AI apps* · *Check* · *Remove* (chạy `bridge.py connect`, kết quả hiện ngay trong cửa sổ) · đoạn JSON `mcpServers` + *Copy* cho AI app khác |
+| **Settings** | AI được làm gì: *Read only* / *Change* / *Everything* (= `--tier` read · trusted · experimental) · tool bị chặn (`--deny`) · thời gian chờ lượt tối đa (`--queue-wait`) · audit log · Pause AI trong Tekla (file `paused`) |
+
+Lưu ở `%APPDATA%\T3LabTekla\settings.json`, áp cho **mọi** AI app dùng Tekla từ lệnh gọi kế tiếp (không cần restart AI app).
+Cờ `--tier` / `--deny` hoặc biến `T3LABTEKLA_*` trong config của một AI app vẫn thắng cho app đó. Không có tool MCP nào đổi
+được cài đặt này: chỉ người dùng (cửa sổ hoặc `bridge.py settings set tier=read deny=a,b queue_wait_s=60 audit=off`).
+Python nhúng (embeddable) không có tkinter: khi đó cửa sổ mở `settings.json` trong Notepad.
+
 ## Chạy cùng các T3Lab MCP khác
 
 Server `t3lab-tekla-mcp`, cổng 48930–48938, `%APPDATA%\T3LabTekla`, biến môi trường `T3LABTEKLA_*`.
@@ -59,6 +74,7 @@ dotnet run --project tests/conductor_test
 python -I scripts/gen_tools_snapshot.py --check
 python -I tests/smoke_bridge.py
 python -I tests/test_register.py
+python -I tests/test_settings.py
 ```
 
 ## Lịch sử

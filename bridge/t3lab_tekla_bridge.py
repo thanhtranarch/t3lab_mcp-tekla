@@ -42,6 +42,8 @@ Options (flag or environment variable), for the MCP client config:
     --lane=<lane>     T3LABTEKLA_LANE          person (default) | task | auto: queue order, never permissions
     --queue-wait=<s>  T3LABTEKLA_QUEUE_WAIT_S  longest wait for a turn in Tekla (default 45, under clients' ~60 s)
     --audit=0         T3LABTEKLA_AUDIT=0       no audit log (%APPDATA%/T3LabTekla/audit/<day>.jsonl)
+    MCP Settings (bridge.py settings) saves tier, deny, queue wait and audit for every AI app in settings.json;
+    a flag or variable above wins for that client.
 
 Stdlib only.
 """
@@ -159,26 +161,70 @@ NOT_RUNNING = (
 ).format(PORT_MIN, PORT_MAX)
 
 
+SETTINGS_FILE = os.path.join(DATA_DIR, "settings.json")   # MCP Settings (bridge.py settings, t3lab_mcp_settings.py)
+SAVED = {"tier": "tier", "deny": "deny", "queue-wait": "queue_wait_s", "audit": "audit"}   # option -> key MCP Settings saves
+
+
+def saved_option(name):
+    """What MCP Settings saved for every AI app of this machine, as text, or None."""
+    if name not in SAVED:
+        return None
+    try:
+        with open(SETTINGS_FILE, "r", encoding="utf-8") as f:
+            value = json.load(f).get(SAVED[name])
+    except (OSError, ValueError, AttributeError):
+        return None
+    if isinstance(value, bool):
+        return "1" if value else "0"
+    if isinstance(value, list):
+        return ",".join(str(v) for v in value)
+    return None if value in (None, "") else str(value)
+
+
 def option(name, env, default=None):
-    """--name=value on the command line, else the environment variable, else default."""
+    """--name=value on the command line, else the environment variable, else MCP Settings, else default."""
     prefix = "--" + name + "="
     for arg in sys.argv[1:]:
         if arg.startswith(prefix):
             return arg[len(prefix):]
-    return os.environ.get(env) or default
+    return os.environ.get(env) or saved_option(name) or default
 
 
 TIERS = ("read", "trusted", "experimental")
 EXPERIMENTAL = {"run_macro"}     # any Tekla macro: only for clients with a person at the keyboard
 AGENT = (option("agent", "T3LABTEKLA_AGENT") or "").strip()[:64] or None
-TIER = (option("tier", "T3LABTEKLA_TIER") or "experimental").strip().lower()
-DENY = {t.strip() for t in (option("deny", "T3LABTEKLA_DENY") or "").split(",") if t.strip()}
 LANE = (option("lane", "T3LABTEKLA_LANE") or "person").strip().lower()
-AUDIT = (option("audit", "T3LABTEKLA_AUDIT") or "1").strip().lower() not in ("0", "off", "false", "no")
-try:
-    QUEUE_WAIT_S = max(1.0, min(1800.0, float(option("queue-wait", "T3LABTEKLA_QUEUE_WAIT_S") or 45)))
-except ValueError:
-    QUEUE_WAIT_S = 45.0
+TIER = DENY = AUDIT = QUEUE_WAIT_S = None   # load_options()
+OPTIONS_STAMP = [object()]                  # settings.json as last read
+
+
+def load_options():
+    """Tier, blocked tools, audit and queue wait: at start, and again after MCP Settings saved new ones."""
+    global TIER, DENY, AUDIT, QUEUE_WAIT_S
+    tier = (option("tier", "T3LABTEKLA_TIER") or "experimental").strip().lower()
+    if tier not in TIERS:
+        log("unknown --tier={!r}: using read".format(tier))
+        tier = "read"
+    TIER = tier
+    DENY = {t.strip() for t in (option("deny", "T3LABTEKLA_DENY") or "").split(",") if t.strip()}
+    AUDIT = (option("audit", "T3LABTEKLA_AUDIT") or "1").strip().lower() not in ("0", "off", "false", "no")
+    try:
+        QUEUE_WAIT_S = max(1.0, min(1800.0, float(option("queue-wait", "T3LABTEKLA_QUEUE_WAIT_S") or 45)))
+    except ValueError:
+        QUEUE_WAIT_S = 45.0
+
+
+def refresh_options():
+    """Settings saved while this bridge runs apply from the next call (a flag or variable in the client's config still wins)."""
+    try:
+        stamp = os.path.getmtime(SETTINGS_FILE)
+    except OSError:
+        stamp = None
+    if stamp != OPTIONS_STAMP[0]:
+        OPTIONS_STAMP[0] = stamp
+        load_options()
+
+
 SESSION = str(os.getpid())
 
 
@@ -195,9 +241,7 @@ def log(message):
     sys.stderr.flush()
 
 
-if TIER not in TIERS:
-    log("unknown --tier={!r}: using read".format(TIER))
-    TIER = "read"
+refresh_options()
 
 
 # --------------------------------------------------------------------------- Tekla side
@@ -408,6 +452,7 @@ def served(remote):
 
 
 def list_tools():
+    refresh_options()
     try:
         remote = live_tools()
     except (Unreachable, TeklaError, OSError, ValueError) as ex:
@@ -422,6 +467,7 @@ def watcher(send):
     """Tell the client when the live list differs from what it was served (Tekla started, agent restarted)."""
     while True:
         time.sleep(WATCH_INTERVAL)
+        refresh_options()
         if not State.initialized or State.served_signature is None:
             continue
         try:
@@ -661,6 +707,7 @@ def refusal(name):
 
 
 def call_tool(params):
+    refresh_options()
     name = params.get("name") or ""
     args = dict(params.get("arguments") or {})
     if name in LOCAL_NAMES:
@@ -799,6 +846,9 @@ Commands
   bar                           the T3Lab Agent Bar: every step and file of every T3Lab MCP on this PC, scrollable
   connect [--check] [--remove] [--clients=a,b]
                                 add this Tekla to the AI apps on this PC (or check / remove), as the Connect AI button
+  settings [show | set key=value ...]
+                                MCP Settings: the window (Connect AI apps, what they may do), or show / change the settings:
+                                tier=read|trusted|experimental deny=a,b queue_wait_s=45 audit=on|off (paused, autostart)
   verify <file|folder|glob>... [--ext=pdf,dwg] [--since=minutes] [--expect=N]
                                 exported files exist, are not empty and start like their format
 
@@ -810,7 +860,7 @@ Options
 Exit codes: 0 done, 1 the tool or Tekla refused or failed (error_code in the output), 2 wrong command or arguments (nothing ran).
 """
 
-CLI_COMMANDS = ("status", "tools", "help", "call", "cursors", "bar", "connect", "verify")
+CLI_COMMANDS = ("status", "tools", "help", "call", "cursors", "bar", "connect", "settings", "verify")
 CLI_GLOBAL = {"agent", "tier", "deny", "lane", "queue-wait", "audit", "port", "document", "out", "pick", "json", "json-file",
               "check", "remove", "clients", "ext", "since", "expect"}
 
@@ -1077,6 +1127,30 @@ def cli_bar():
     return 0
 
 
+def cli_settings(words):
+    """bridge.py settings [show | set key=value ...]: MCP Settings (t3lab_mcp_settings.py next to this file). The user's own
+    switch: no MCP tool changes it."""
+    script = os.path.join(os.path.dirname(os.path.abspath(__file__)), "t3lab_mcp_settings.py")
+    if not os.path.isfile(script):
+        print("t3lab_mcp_settings.py is not next to this bridge: install again (README).")
+        return 1
+    action = words[0] if words else "open"
+    if action == "show":
+        return subprocess.call([sys.executable, "-I", script, "--host=" + HOST, "--dump"])
+    if action == "set":
+        if len(words) < 2:
+            raise CliError("settings set needs key=value: tier, deny, queue_wait_s, audit, paused, autostart")
+        return subprocess.call([sys.executable, "-I", script, "--host=" + HOST, "--set"] + words[1:])
+    if action != "open":
+        raise CliError("settings: show, set key=value ..., or nothing for the window")
+    exe = sys.executable
+    if os.name == "nt" and exe.lower().endswith("python.exe") and os.path.isfile(exe[:-10] + "pythonw.exe"):
+        exe = exe[:-10] + "pythonw.exe"     # no console window behind it
+    subprocess.Popen([exe, "-I", script, "--host=" + HOST], close_fds=True)
+    print(json.dumps({"settings": "opened", "script": script}))
+    return 0
+
+
 # file signatures: the first bytes of a finished export
 SIGNATURES = {
     ".pdf": [b"%PDF"], ".dwg": [b"AC10"], ".ifc": [b"ISO-10303-21"], ".png": [b"\x89PNG"], ".jpg": [b"\xff\xd8"],
@@ -1159,6 +1233,8 @@ def cli(argv):
             return cli_bar()
         if command == "connect":
             return cli_connect(flags)
+        if command == "settings":
+            return cli_settings(rest)
         if command == "verify":
             if not rest:
                 raise CliError("verify needs files, folders or patterns")
