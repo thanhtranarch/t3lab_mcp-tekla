@@ -22,7 +22,7 @@ answers, the bridge starts every installed build once (each exits within 30 s un
 its Tekla version is running) and asks again.
 
 Multi-instance: each agent listens on the first free port in
-48920-48928. Calls go to the "current" instance; switch_tekla_instance moves
+48930-48938. Calls go to the "current" instance; switch_tekla_instance moves
 it, and when it disappears (connection refused) calls fail over to another live
 instance. A call can pin an instance with an `tekla_port` argument (stripped
 before forwarding); a pinned call never fails over.
