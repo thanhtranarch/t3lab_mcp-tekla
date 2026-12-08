@@ -40,6 +40,13 @@ Part of the T3Lab MCP family. All five share one bridge design, MCP Settings, th
 - **Files:** save the model, run a report template to a file.
 - **Macros:** `run_macro` runs a Tekla macro (tier `experimental` only).
 
+**Review before apply** (`modify_parts` except start / end, `set_user_properties`, `set_phase`, `delete_objects`): call with
+`dry_run: true` to get the list of changes (computed from the current values, not run in Tekla: `preview_fidelity: "computed"`)
+and a `preview_token`. Call the same tool again with the same arguments plus `preview_token` to apply exactly that, once, with a
+check afterwards (`verify`). An object changed after the preview → `stale_preview`. The agent needs a token
+(`%APPDATA%\T3LabTekla\auth_token`, wire protocol 1); the bridge never sends `dry_run` to an older agent that does not support it.
+Details: [docs/review-before-apply.md](docs/review-before-apply.md).
+
 ## Install
 
 **Easiest:** **T3Lab MCP Control › Connect › Tekla Structures** (T3Lab or T3Lab Lite in Revit), or T3Lab Harness.
@@ -219,6 +226,7 @@ Tests (no Tekla needed: `tests/mock_tekla.py` stands in for the agent):
 
 ```bash
 dotnet run --project tests/conductor_test
+dotnet run --project tests/preview_test
 python -I scripts/gen_tools_snapshot.py --check
 python -I tests/smoke_bridge.py
 python -I tests/test_register.py

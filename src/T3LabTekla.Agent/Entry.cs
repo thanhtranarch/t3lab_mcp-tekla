@@ -12,6 +12,7 @@ namespace T3LabTekla.Agent
     ///   T3LabTekla.exe                 wait up to 30 s for Tekla, then serve
     ///   T3LabTekla.exe --wait=120      wait longer (seconds; 0 = forever)
     ///   T3LabTekla.exe --list-tools    print tools/list as JSON and exit (no Tekla needed; tools snapshot)
+    /// Wire protocol 1: it writes a random token to %APPDATA%\T3LabTekla\auth_token, and every request must carry it (Auth.cs).
     /// One agent per Tekla version (a named mutex): the bridge may start it again while one already runs.
     /// </summary>
     internal static class Entry
@@ -68,6 +69,12 @@ namespace T3LabTekla.Agent
                     }
                     Thread.Sleep(2000);
                 }
+                try { Auth.Start(Auth.DefaultFile, OtherAgentRunning()); }
+                catch (Exception ex)
+                {
+                    Log.Error("auth token not written (" + Auth.DefaultFile + "): " + ex.Message);
+                    return 4;
+                }
                 var server = new Server(Rpc.Handle);
                 try { server.Start(PortMin, PortMax); }
                 catch (Exception ex)
@@ -84,9 +91,25 @@ namespace T3LabTekla.Agent
                     lost = TryConnect() ? 0 : lost + 1;
                 }
                 server.Stop();
+                Auth.Stop();
                 Log.Info("Tekla Structures closed: exit");
                 return 0;
             }
+        }
+
+        /// <summary>An agent for another Tekla version runs (its mutex exists): it shares the token file, so keep the token.</summary>
+        static bool OtherAgentRunning()
+        {
+            foreach (string v in new[] { "2023", "2024", "2025", "2026" })
+            {
+                if (v == BuildFor) continue;
+                if (Mutex.TryOpenExisting(@"Local\T3LabTekla.Agent." + v, out Mutex other))
+                {
+                    other.Dispose();
+                    return true;
+                }
+            }
+            return false;
         }
 
         static bool TryConnect()

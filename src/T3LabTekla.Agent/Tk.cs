@@ -228,6 +228,24 @@ namespace T3LabTekla.Agent
             if (!ok) throw new ToolError(what + " failed in Tekla Structures (check the values: profile and material must exist in the catalogs).");
         }
 
+        /// <summary>
+        /// Calls to the Open API that edit the model in the running call (Insert, Modify, Delete, SetUserProperty, SetPhase,
+        /// MoveObject, CopyObject, a macro). Rpc.CallTool resets it before a Write tool and, when the tool fails after one, commits
+        /// those edits at once (Model.CommitChanges), so they never ride along with the next write. One call at a time
+        /// (Conductor), so one counter.
+        /// </summary>
+        public static int Writes;
+
+        /// <summary>Counts an edit, then runs it: an edit that throws half way is counted too.</summary>
+        public static T Edit<T>(Func<T> op)
+        {
+            Writes++;
+            return op();
+        }
+
+        /// <summary>An edit that answers true / false, checked like Check.</summary>
+        public static void Do(Func<bool> op, string what) => Check(Edit(op), what);
+
         public const string PartProps =
             "'name':{'type':'string','description':'Part name, e.g. BEAM'}," +
             "'profile':{'type':'string','description':'Profile from the profile catalog, e.g. HEA300, IPE200, PL20*200'}," +

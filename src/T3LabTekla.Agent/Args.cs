@@ -29,6 +29,9 @@ namespace T3LabTekla.Agent
 
         public object Raw(string key) => _d.TryGetValue(key, out var v) ? v : null;
 
+        /// <summary>A copy of the arguments (the argument hash of review before apply).</summary>
+        public Dictionary<string, object> ToDictionary() => new Dictionary<string, object>(_d, StringComparer.OrdinalIgnoreCase);
+
         public string Str(string key, string def = null)
         {
             var v = Raw(key);

@@ -9,7 +9,7 @@ namespace T3LabTekla.Agent
     {
         /// <summary>Reads only.</summary>
         Read,
-        /// <summary>Changes the model: Model.CommitChanges() once at the end (one Undo step in Tekla).</summary>
+        /// <summary>Changes the model: one Model.CommitChanges(message) at the end (one Undo step in Tekla); a failed call commits what it edited at once (Rpc).</summary>
         Write,
     }
 
@@ -26,6 +26,12 @@ namespace T3LabTekla.Agent
         public bool WritesFiles;
         /// <summary>Runs without the Tekla slot and without a Tekla connection (t3lab_narrate).</summary>
         public bool Background;
+        /// <summary>Review before apply (dry_run + preview_token, Preview.cs): the tool works out its change before it edits.</summary>
+        public ToolPlanner Planner;
+        /// <summary>Why these arguments have no preview (e.g. geometry), or null.</summary>
+        public Func<Args, string> NoPreview;
+
+        public bool Preview => Planner != null;
     }
 
     internal static class Registry
@@ -58,6 +64,34 @@ namespace T3LabTekla.Agent
                 Handler = handler, Destructive = destructive, WritesFiles = writesFiles, Background = background,
             };
         }
+
+        /// <summary>
+        /// A write tool with review before apply: the planner reads the objects and returns the plan; a normal call runs the
+        /// plan's edits, a dry run only shows them. Its schema lists dry_run and preview_token.
+        /// </summary>
+        public static void AddPlanned(string name, string title, string description, string schema, ToolPlanner planner,
+            bool destructive = false, Func<Args, string> noPreview = null)
+        {
+            Add(name, title, ToolKind.Write, description, schema, (m, a) => planner(m, a).Execute(), destructive);
+            ToolDef def = Tools[name];
+            def.Planner = planner;
+            def.NoPreview = noPreview;
+            if (!def.Schema.TryGetValue("properties", out object p) || !(p is Dictionary<string, object> props))
+                def.Schema["properties"] = props = new Dictionary<string, object>();
+            props[Preview.DryRunArg] = new Dictionary<string, object> { ["type"] = "boolean", ["description"] = DryRunDescription };
+            props[Preview.PreviewTokenArg] = new Dictionary<string, object> { ["type"] = "string", ["description"] = PreviewTokenDescription };
+        }
+
+        const string DryRunDescription =
+            "Preview only: change nothing; read the objects and work out the change (computed, not run in Tekla) and return changes " +
+            "[{id, uniqueId, category, name, field, before, after}], warnings, errors and a preview_token";
+
+        const string PreviewTokenDescription =
+            "Apply exactly what a dry run previewed: the preview_token it returned, with the same arguments. Refused (stale_preview, " +
+            "nothing changed) when the objects changed since the preview";
+
+        /// <summary>The tools that take dry_run + preview_token (health lists them).</summary>
+        public static IEnumerable<string> PreviewTools => All.Where(t => t.Preview).Select(t => t.Name);
 
         public static ToolDef Get(string name) => Tools.TryGetValue(name, out var t) ? t : null;
 

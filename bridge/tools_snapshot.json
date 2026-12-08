@@ -675,7 +675,7 @@
     {
       "name": "modify_parts",
       "title": "Modify parts",
-      "description": "Change parts: name, profile, material, class, finish, position; beams also start / end points (mm).",
+      "description": "Change parts: name, profile, material, class, finish, position; beams also start / end points (mm). dry_run previews field changes (not start / end).",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -763,6 +763,14 @@
           "rotation_offset": {
             "type": "number",
             "description": "degrees"
+          },
+          "dry_run": {
+            "type": "boolean",
+            "description": "Preview only: change nothing; read the objects and work out the change (computed, not run in Tekla) and return changes [{id, uniqueId, category, name, field, before, after}], warnings, errors and a preview_token"
+          },
+          "preview_token": {
+            "type": "string",
+            "description": "Apply exactly what a dry run previewed: the preview_token it returned, with the same arguments. Refused (stale_preview, nothing changed) when the objects changed since the preview"
           }
         },
         "required": [
@@ -793,6 +801,14 @@
           "properties": {
             "type": "object",
             "description": "UDA name to value"
+          },
+          "dry_run": {
+            "type": "boolean",
+            "description": "Preview only: change nothing; read the objects and work out the change (computed, not run in Tekla) and return changes [{id, uniqueId, category, name, field, before, after}], warnings, errors and a preview_token"
+          },
+          "preview_token": {
+            "type": "string",
+            "description": "Apply exactly what a dry run previewed: the preview_token it returned, with the same arguments. Refused (stale_preview, nothing changed) when the objects changed since the preview"
           }
         },
         "required": [
@@ -824,6 +840,14 @@
           "phase": {
             "type": "integer",
             "description": "Phase number"
+          },
+          "dry_run": {
+            "type": "boolean",
+            "description": "Preview only: change nothing; read the objects and work out the change (computed, not run in Tekla) and return changes [{id, uniqueId, category, name, field, before, after}], warnings, errors and a preview_token"
+          },
+          "preview_token": {
+            "type": "string",
+            "description": "Apply exactly what a dry run previewed: the preview_token it returned, with the same arguments. Refused (stale_preview, nothing changed) when the objects changed since the preview"
           }
         },
         "required": [
@@ -927,6 +951,14 @@
               "type": "integer"
             },
             "description": "Object ids (from query_objects, get_selection or a create tool)"
+          },
+          "dry_run": {
+            "type": "boolean",
+            "description": "Preview only: change nothing; read the objects and work out the change (computed, not run in Tekla) and return changes [{id, uniqueId, category, name, field, before, after}], warnings, errors and a preview_token"
+          },
+          "preview_token": {
+            "type": "string",
+            "description": "Apply exactly what a dry run previewed: the preview_token it returned, with the same arguments. Refused (stale_preview, nothing changed) when the objects changed since the preview"
           }
         },
         "required": [
