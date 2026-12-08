@@ -274,10 +274,49 @@ def run(host, tab="connect"):
     mono = next((f for f in ("Cascadia Mono", "Consolas", "DejaVu Sans Mono") if f in families), "TkFixedFont")
     F = dict(title=(ui, 13, "bold"), head=(ui, 10, "bold"), body=(ui, 10), small=(ui, 9), mono=(mono, 9))
     px = root.winfo_fpixels("1i") / 96.0          # 1.0 at 100 %, 1.25 at 125 %
-    wrap = int(470 * px)
+    R = int(round(6 * px))                        # corner radius
+    wrap = int(480 * px)
     state = {"busy": False, "tab": None}
 
-    # -- small widgets: flat buttons, switches, cards, rows
+    # -- rounded shapes (Tk frames are square: a canvas draws the shape, a frame inside holds the widgets)
+    def round_rect(c, w, h, r, fill, outline):
+        c.delete("shape")
+        if w < 2 or h < 2:
+            return
+        r = min(r, (w - 1) // 2, (h - 1) // 2)
+        x1, y1, x2, y2 = 0, 0, w - 1, h - 1
+        pts = (x1 + r, y1, x2 - r, y1, x2, y1, x2, y1 + r, x2, y2 - r, x2, y2, x2 - r, y2, x1 + r, y2, x1, y2, x1, y2 - r,
+               x1, y1 + r, x1, y1)
+        c.create_polygon(pts, smooth=True, fill=fill, outline=outline, tags="shape")
+        c.tag_lower("shape")
+
+    def rounded(parent, fill, outline, r=R, expand=False):
+        """A rounded box; returns (canvas to pack, inner frame, recolour(fill, outline))."""
+        pad = max(2, int(r * 0.35))
+        c = tk.Canvas(parent, bg=parent["bg"], highlightthickness=0, bd=0)
+        inner = tk.Frame(c, bg=fill)
+        win = c.create_window(pad, pad, window=inner, anchor="nw")
+        look = {"fill": fill, "outline": outline}
+
+        def draw(e=None):
+            w, hh = c.winfo_width(), c.winfo_height()
+            round_rect(c, w, hh, r, look["fill"], look["outline"])
+            c.itemconfigure(win, width=max(1, w - 2 * pad))
+            if expand:
+                c.itemconfigure(win, height=max(inner.winfo_reqheight(), hh - 2 * pad))
+
+        def fit(e=None):
+            c.configure(height=inner.winfo_reqheight() + 2 * pad, width=inner.winfo_reqwidth() + 2 * pad)
+        c.bind("<Configure>", draw)
+        inner.bind("<Configure>", fit)
+
+        def recolour(fill_now, outline_now):
+            look.update(fill=fill_now, outline=outline_now)
+            inner.configure(bg=fill_now)
+            draw()
+        return c, inner, recolour
+
+    # -- small widgets
     def label(parent, text="", font=None, fg=None, **kw):
         return tk.Label(parent, text=text, font=font or F["body"], fg=fg or P["text"], bg=parent["bg"], anchor="w", justify="left", **kw)
 
@@ -285,19 +324,39 @@ def run(host, tab="connect"):
         base, fg, hover, border = {"primary": (P["accent"], "#FFFFFF", P["accent_dark"], P["accent"]),
                                    "secondary": (P["bg"], P["text"], P["card"], P["line2"]),
                                    "danger": (P["bg"], P["bad"], P["bad_soft"], P["line2"])}[kind]
-        b = tk.Label(parent, text=text, font=F["head"] if kind == "primary" else F["body"], bg=base, fg=fg, padx=14, pady=5,
-                     cursor="hand2", highlightthickness=1, highlightbackground=border, highlightcolor=border)
-        b.on = True
+        font = F["head"] if kind == "primary" else F["body"]
+        c = tk.Canvas(parent, bg=parent["bg"], highlightthickness=0, bd=0, cursor="hand2")
+        look = {"on": True, "fill": base, "text": text}
+
+        def draw(e=None):
+            f = tkfont.Font(root, font=font)
+            w, hh = f.measure(look["text"]) + int(28 * px), f.metrics("linespace") + int(12 * px)
+            c.configure(width=w, height=hh)
+            round_rect(c, w, hh, R, look["fill"], border if kind != "primary" else look["fill"])
+            c.delete("label")
+            c.create_text(w // 2, hh // 2, text=look["text"], font=font, tags="label",
+                          fill=fg if look["on"] or kind == "primary" else P["line2"])
 
         def enabled(on):
-            b.on = on
-            b.configure(cursor="hand2" if on else "arrow", bg=base if on or kind != "primary" else P["accent_off"],
-                        fg=fg if on or kind == "primary" else P["line2"])
-        b.enabled = enabled
-        b.bind("<Enter>", lambda e: b.on and b.configure(bg=hover))
-        b.bind("<Leave>", lambda e: b.on and b.configure(bg=base))
-        b.bind("<ButtonRelease-1>", lambda e: b.on and command())
-        return b
+            look["on"] = on
+            look["fill"] = base if on or kind != "primary" else P["accent_off"]
+            c.configure(cursor="hand2" if on else "arrow")
+            draw()
+
+        def set_text(t):
+            look["text"] = t
+            draw()
+
+        def paint(fill):
+            if look["on"]:
+                look["fill"] = fill
+                draw()
+        c.enabled, c.set_text = enabled, set_text
+        c.bind("<Enter>", lambda e: paint(hover))
+        c.bind("<Leave>", lambda e: paint(base))
+        c.bind("<ButtonRelease-1>", lambda e: look["on"] and command())
+        draw()
+        return c
 
     def switch(parent, var):
         c = tk.Canvas(parent, width=40, height=22, bg=parent["bg"], highlightthickness=0, cursor="hand2")
@@ -315,38 +374,45 @@ def run(host, tab="connect"):
         draw()
         return c
 
-    def card(parent, title, sub=None):
-        outer = tk.Frame(parent, bg=P["bg"], highlightthickness=1, highlightbackground=P["line"], highlightcolor=P["line"])
-        inner = tk.Frame(outer, bg=P["bg"])
-        inner.pack(fill="both", expand=True, padx=16, pady=(12, 14))
+    def card(parent, title, sub=None, expand=False):
+        outer, box, _ = rounded(parent, P["bg"], P["line"], expand=expand)
+        inner = tk.Frame(box, bg=P["bg"])
+        inner.pack(fill="both", expand=True, padx=12, pady=(8, 10))
         top = tk.Frame(inner, bg=P["bg"])
         top.pack(fill="x")
         label(top, title, F["head"]).pack(side="left")
         if sub:
-            label(inner, sub, F["small"], P["muted"], wraplength=wrap).pack(fill="x", pady=(2, 0))
+            label(inner, sub, F["small"], P["muted"], wraplength=wrap).pack(fill="x")
         return outer, inner, top
 
     def row(parent, title, sub, first=False):
         if not first:
             tk.Frame(parent, bg=P["line"], height=1).pack(fill="x")
         r = tk.Frame(parent, bg=P["bg"])
-        r.pack(fill="x", pady=8)
+        r.pack(fill="x", pady=5)
         text = tk.Frame(r, bg=P["bg"])
         text.pack(side="left", fill="x", expand=True)
         label(text, title).pack(fill="x")
         label(text, sub, F["small"], P["muted"]).pack(fill="x")
         return r
 
-    def field(parent, var, width):
-        return tk.Entry(parent, textvariable=var, width=width, font=F["body"], relief="flat", bg=P["bg"], fg=P["text"],
-                        insertbackground=P["text"], highlightthickness=1, highlightbackground=P["line2"], highlightcolor=P["accent"])
+    def boxed(parent, make):
+        """An entry / spinbox in a rounded border that turns orange while typing."""
+        outer, box, recolour = rounded(parent, P["bg"], P["line2"])
+        w = make(box)
+        w.pack(fill="x", padx=4, pady=2)
+        w.bind("<FocusIn>", lambda e: recolour(P["bg"], P["accent"]), add="+")
+        w.bind("<FocusOut>", lambda e: recolour(P["bg"], P["line2"]), add="+")
+        return outer
+
+    flat = dict(font=F["body"], relief="flat", bd=0, bg=P["bg"], fg=P["text"], insertbackground=P["text"], highlightthickness=0)
 
     # -- header: logo, name, bridge state
     bridge = bridge_path(host)
     header = tk.Frame(root, bg=P["bg"])
     header.pack(fill="x")
     head = tk.Frame(header, bg=P["bg"])
-    head.pack(fill="x", padx=20, pady=(16, 10))
+    head.pack(fill="x", padx=16, pady=(12, 4))
     size = min(LOGO, key=lambda s: abs(s - 32 * px))
     try:
         mark = tk.PhotoImage(data="".join(LOGO[size]))
@@ -356,61 +422,67 @@ def run(host, tab="connect"):
     except tk.TclError:                 # a Tk without PNG (before 8.6): the name alone
         pass
     names = tk.Frame(head, bg=P["bg"])
-    names.pack(side="left", padx=(14, 0))
+    names.pack(side="left", padx=(12, 0))
     label(names, "T3Lab {} MCP".format(host), F["title"]).pack(fill="x")
     label(names, "Settings for every AI app that uses it", F["small"], P["muted"]).pack(fill="x")
     pill_ok = bridge is not None
-    tk.Label(head, text="●  " + ("Bridge installed" if pill_ok else "Bridge not installed"), font=F["small"],
-             fg=P["ok_text"] if pill_ok else P["bad_text"], bg=P["ok_soft"] if pill_ok else P["bad_soft"], padx=10, pady=3
-             ).pack(side="right")
+    pill, pill_in, _ = rounded(head, P["ok_soft"] if pill_ok else P["bad_soft"], P["ok_soft"] if pill_ok else P["bad_soft"],
+                               r=int(11 * px))
+    tk.Label(pill_in, text="●  " + ("Bridge installed" if pill_ok else "Bridge not installed"), font=F["small"],
+             fg=P["ok_text"] if pill_ok else P["bad_text"], bg=pill_in["bg"], padx=6, pady=0).pack()
+    pill.pack(side="right")
 
     tabbar = tk.Frame(header, bg=P["bg"])
-    tabbar.pack(fill="x", padx=12)
+    tabbar.pack(fill="x", padx=8)
     tk.Frame(root, bg=P["line"], height=1).pack(fill="x")
 
     # -- footer: copyright, status, Save
-    footer = tk.Frame(root, bg=P["bg"], highlightthickness=0)
+    footer = tk.Frame(root, bg=P["bg"])
     footer.pack(side="bottom", fill="x")
     tk.Frame(footer, bg=P["line"], height=1).pack(fill="x")
     foot = tk.Frame(footer, bg=P["bg"])
-    foot.pack(fill="x", padx=20, pady=10)
+    foot.pack(fill="x", padx=16, pady=8)
     label(foot, "© Copyright by T3Lab", F["small"], P["muted"]).pack(side="left")
     status = label(foot, "", F["small"], P["muted"])
-    status.pack(side="left", padx=(14, 0))
+    status.pack(side="left", padx=(12, 0))
 
     body = tk.Frame(root, bg=P["canvas"])
-    body.pack(fill="both", expand=True, padx=20, pady=16)
+    body.pack(fill="both", expand=True, padx=12, pady=10)
     pages = {"connect": tk.Frame(body, bg=P["canvas"]), "settings": tk.Frame(body, bg=P["canvas"])}
 
     # -- Connect
     page = pages["connect"]
     other, other_in, other_top = card(page, "Other AI apps", "Add this to the MCP config of an app that is not listed above.")
-    other.pack(side="bottom", fill="x", pady=(12, 0))
-    snippet = tk.Text(other_in, height=8, wrap="none", font=F["mono"], relief="flat", bg=P["card"], fg=P["text"], padx=10, pady=8,
-                      highlightthickness=1, highlightbackground=P["line"], highlightcolor=P["line"])
-    snippet.pack(fill="x", pady=(10, 0))
+    other.pack(side="bottom", fill="x", pady=(8, 0))
+    snip_box, snip_in, _ = rounded(other_in, P["card"], P["line"])
+    snip_box.pack(fill="x", pady=(6, 0))
+    snippet = tk.Text(snip_in, height=8, wrap="none", font=F["mono"], relief="flat", bd=0, bg=P["card"], fg=P["text"], padx=8, pady=4,
+                      highlightthickness=0)
+    snippet.pack(fill="x")
     snippet.insert("1.0", config_snippet(host))
     snippet.configure(state="disabled")
 
     def copy_snippet():
         root.clipboard_clear()
         root.clipboard_append(snippet.get("1.0", "end").strip())
-        copy_btn.configure(text="Copied")
-        root.after(1500, lambda: copy_btn.configure(text="Copy"))
+        copy_btn.set_text("Copied")
+        root.after(1500, lambda: copy_btn.set_text("Copy"))
     copy_btn = button(other_top, "Copy", copy_snippet)
     copy_btn.pack(side="right")
 
     apps, apps_in, _ = card(page, "Connect AI apps", "Adds the server '{}' to {}, whichever are on this PC. Their config files are "
-                                                     "backed up first.".format(h["server"], AI_APPS))
+                                                     "backed up first.".format(h["server"], AI_APPS), expand=True)
     apps.pack(fill="both", expand=True)
     actions = tk.Frame(apps_in, bg=P["bg"])
-    actions.pack(fill="x", pady=(12, 10))
-    out = tk.Text(apps_in, height=5, wrap="word", font=F["mono"], relief="flat", bg=P["console"], fg=P["console_text"], padx=10,
-                  pady=8, highlightthickness=0, insertbackground=P["console_text"], selectbackground="#374151")
+    actions.pack(fill="x", pady=(8, 8))
+    label(apps_in, "Bridge: " + (bridge or "not installed - run install.ps1 (README)"), F["small"], P["muted"],
+          wraplength=wrap).pack(side="bottom", fill="x", pady=(6, 0))
+    con_box, con_in, _ = rounded(apps_in, P["console"], P["console"], expand=True)
+    con_box.pack(fill="both", expand=True)
+    out = tk.Text(con_in, height=4, wrap="word", font=F["mono"], relief="flat", bd=0, bg=P["console"], fg=P["console_text"], padx=8,
+                  pady=4, highlightthickness=0, insertbackground=P["console_text"], selectbackground="#374151")
     out.tag_configure("hint", foreground="#9CA3AF")
     out.pack(fill="both", expand=True)
-    label(apps_in, "Bridge: " + (bridge or "not installed - run install.ps1 (README)"), F["small"], P["muted"],
-          wraplength=wrap).pack(fill="x", pady=(8, 0))
 
     def write_out(text, clear=False, tag=None):
         out.configure(state="normal")
@@ -454,7 +526,7 @@ def run(host, tab="connect"):
                        button(actions, "Check", lambda: run_connect("check")),
                        button(actions, "Remove", lambda: run_connect("remove"), "danger")]
     connect_buttons[0].pack(side="left")
-    connect_buttons[1].pack(side="left", padx=(8, 0))
+    connect_buttons[1].pack(side="left", padx=(6, 0))
     connect_buttons[2].pack(side="right")
     write_out("Results show here.", True, "hint")
 
@@ -473,24 +545,25 @@ def run(host, tab="connect"):
     options = {}
     for t in TIERS:
         title, sub = TIER_TEXT[t].format(code=h["code"]).split(": ", 1)
-        box = tk.Frame(access_in, bg=P["bg"], highlightthickness=1, cursor="hand2")
-        box.pack(fill="x", pady=(8, 0))
+        shape, box, recolour = rounded(access_in, P["bg"], P["line"])
+        shape.configure(cursor="hand2")
+        shape.pack(fill="x", pady=(6, 0))
         dot = tk.Canvas(box, width=18, height=18, bg=P["bg"], highlightthickness=0)
-        dot.pack(side="left", anchor="n", padx=(12, 10), pady=(10, 0))
+        dot.pack(side="left", padx=(8, 8))
         words = tk.Frame(box, bg=P["bg"])
-        words.pack(side="left", fill="x", expand=True, pady=7)
+        words.pack(side="left", fill="x", expand=True, pady=3)
         parts = [box, dot, words, label(words, title, F["head"]), label(words, sub[:1].upper() + sub[1:], F["small"], P["muted"])]
         parts[3].pack(fill="x")
         parts[4].pack(fill="x")
-        for w in parts:
+        for w in parts + [shape]:
             w.bind("<Button-1>", lambda e, t=t: tier_var.set(t))
-        options[t] = parts
+        options[t] = (recolour, parts)
 
     def paint_tiers(*_):
-        for t, (box, dot, words, title, sub) in options.items():
+        for t, (recolour, (box, dot, words, title, sub)) in options.items():
             on = tier_var.get() == t
             bg = P["accent_soft"] if on else P["bg"]
-            box.configure(bg=bg, highlightbackground=P["accent"] if on else P["line"], highlightcolor=P["accent"] if on else P["line"])
+            recolour(bg, P["accent"] if on else P["line"])
             for w in (dot, words, title, sub):
                 w.configure(bg=bg)
             dot.delete("all")
@@ -501,14 +574,13 @@ def run(host, tab="connect"):
     paint_tiers()
 
     limits, limits_in, _ = card(page, "Limits")
-    limits.pack(fill="x", pady=(12, 0))
+    limits.pack(fill="x", pady=(8, 0))
     r = row(limits_in, "Blocked tools", "Tool names, comma between them", first=True)
-    field(r, deny_var, 26).pack(side="right", ipady=4)
+    boxed(r, lambda p: tk.Entry(p, textvariable=deny_var, width=26, **flat)).pack(side="right")
     r = row(limits_in, "Longest wait for a turn", "Seconds, {} to {}".format(WAIT_MIN, WAIT_MAX))
     label(r, "s", F["small"], P["muted"]).pack(side="right", padx=(6, 0))
-    tk.Spinbox(r, from_=WAIT_MIN, to=WAIT_MAX, increment=5, textvariable=wait_var, width=5, font=F["body"], relief="flat",
-               bg=P["bg"], fg=P["text"], buttonbackground=P["card"], highlightthickness=1, highlightbackground=P["line2"],
-               highlightcolor=P["accent"], justify="right").pack(side="right", ipady=3)
+    boxed(r, lambda p: tk.Spinbox(p, from_=WAIT_MIN, to=WAIT_MAX, increment=5, textvariable=wait_var, width=5, justify="right",
+                                  buttonbackground=P["card"], **flat)).pack(side="right")
     switch(row(limits_in, "Audit log", "Keep a log of every call"), audit_var).pack(side="right")
     if h["pause"]:
         switch(row(limits_in, "Pause AI changes", "Reading still works"), pause_var).pack(side="right")
@@ -517,7 +589,7 @@ def run(host, tab="connect"):
                start_var).pack(side="right")
     label(page, "Each AI app applies these from its next call. An app whose own config sets --tier or --deny keeps that.{}".format(
         "" if h["pause"] else " Pause AI changes from the Agent Cursors bar in {}.".format(host)), F["small"], P["muted"],
-        wraplength=wrap).pack(fill="x", pady=(10, 0))
+        wraplength=wrap).pack(fill="x", pady=(6, 0))
 
     def save_now():
         changes = {"tier": tier_var.get(), "deny": deny_var.get(), "queue_wait_s": wait_var.get(), "audit": audit_var.get()}
@@ -552,8 +624,8 @@ def run(host, tab="connect"):
 
     for key, text in (("connect", "Connect"), ("settings", "Settings")):
         t = tk.Frame(tabbar, bg=P["bg"], cursor="hand2")
-        t.pack(side="left", padx=(0, 4))
-        word = tk.Label(t, text=text, font=F["head"], bg=P["bg"], padx=8, pady=6, cursor="hand2")
+        t.pack(side="left")
+        word = tk.Label(t, text=text, font=F["head"], bg=P["bg"], padx=8, pady=5, cursor="hand2")
         word.pack()
         line = tk.Frame(t, height=2, bg=P["bg"])
         line.pack(fill="x")
@@ -562,14 +634,14 @@ def run(host, tab="connect"):
         tabs[key] = (word, line)
 
     # one size for both pages, so a tab switch does not resize the window
-    width = int(580 * px)
+    width = int(560 * px)
     height = 0
     for key in pages:
         select(key)
         root.update_idletasks()
         height = max(height, root.winfo_reqheight())
     root.geometry("{}x{}".format(width, height))
-    root.minsize(int(520 * px), height)
+    root.minsize(int(500 * px), height)
     select(tab if tab in pages else "connect")
     root.bind("<Control-s>", lambda e: state["tab"] == "settings" and save_now())
     root.mainloop()
