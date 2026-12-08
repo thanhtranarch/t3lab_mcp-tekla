@@ -5,8 +5,11 @@
 1. Tekla down: initialize / ping work, tools/list falls back to the snapshot, a call returns tekla_not_running.
 2. Agent up: live tools/list, get_status, an error result, narrate, pause, the activity log, the queue (a call that cannot
    start in time comes back tekla_busy), --tier=read hides and refuses changes, the command line, the Agent Bar --dump.
+3. Wire protocol 1 (the token) and review before apply: dry_run, apply with the preview_token, stale_preview, and the
+   bridge guard: dry_run is never sent to an agent whose health does not list it (an old agent would write).
 Ports 49930-49932 and a temporary APPDATA.
 """
+import socket
 
 import json
 import os
@@ -133,6 +136,73 @@ def main():
         res = ro.call("delete_objects", {"ids": [1]})
         check("--tier=read refuses before Tekla", json.loads(text(res)).get("error_code") == "tier_denied", res)
         ro.close()
+
+        # wire protocol 1: the agent wants its token; the bridge reads it from %APPDATA%/T3LabTekla/auth_token
+        def raw(msg):
+            with socket.create_connection(("127.0.0.1", PORT), timeout=5) as sock:
+                sock.sendall((json.dumps(msg) + "\n").encode())
+                return json.loads(sock.makefile("rb").readline())
+        h = raw({"id": 1, "method": "health"})["result"]
+        check("auth: health without the token is short", h.get("authorized") is False and h.get("protocol") == 1 and "capabilities" not in h, h)
+        r = raw({"id": 2, "method": "tools/call", "params": {"name": "get_status", "arguments": {}}})
+        check("auth: a call without the token is refused", (r.get("error") or {}).get("error_code") == "unauthorized", r)
+        check("auth: the bridge sends the token (calls above ran)", os.path.isfile(os.path.join(appdata, "T3LabTekla", "auth_token")))
+
+        # review before apply
+        init = c.request("initialize", {"protocolVersion": "2025-06-18", "clientInfo": {"name": "claude-ai", "version": "1"}})["result"]
+        check("initialize advertises review before apply", ((init["capabilities"].get("experimental") or {}).get("t3lab/reviewBeforeApply") or {})
+              .get("health_capability") == "dry_run", init["capabilities"])
+        listed = {t["name"]: t for t in c.request("tools/list")["result"]["tools"]}
+        check("set_user_properties lists dry_run and preview_token", {"dry_run", "preview_token"} <= set(listed["set_user_properties"]["inputSchema"]["properties"]))
+        args = {"ids": [1001], "properties": {"LOT": 2}}
+        res = c.call("set_user_properties", dict(args, dry_run=True))
+        pv = json.loads(text(res))
+        check("dry_run: computed preview with a token", not res.get("isError") and pv.get("dry_run") is True and pv.get("preview_fidelity") == "computed"
+              and pv.get("can_apply") is True and str(pv.get("preview_token", "")).startswith("pv1:"), pv)
+        check("dry_run: the change row", pv.get("changes") == [{"id": "1001", "uniqueId": "g-1001", "category": "beam", "name": "BEAM", "field": "LOT",
+                                                               "before": 1, "after": 2}], pv.get("changes"))
+        st = json.loads(text(c.call("get_status")))
+        check("dry_run: nothing changed", st["udas"]["1001"] == {"LOT": 1} and st["writes"] == 0, st)
+        res = c.call("set_user_properties", dict(args, preview_token=pv["preview_token"]))
+        ap = json.loads(text(res))
+        check("apply: applied_preview, verified", not res.get("isError") and ap.get("applied_preview") is True and ap["verify"]["outcome"] == "verified", ap)
+        st = json.loads(text(c.call("get_status")))
+        check("apply: the change is made once", st["udas"]["1001"] == {"LOT": 2} and st["writes"] == 1, st)
+        res = c.call("set_user_properties", dict(args, preview_token=pv["preview_token"]))
+        body = json.loads(text(res))
+        check("apply again: stale_preview already_used, nothing ran", body.get("error_code") == "stale_preview" and body.get("reason") == "already_used"
+              and body.get("nothing_ran") is True, body)
+        pv = json.loads(text(c.call("set_user_properties", {"ids": [1001], "properties": {"LOT": 3}, "dry_run": True})))
+        body = json.loads(text(c.call("set_user_properties", {"ids": [1001], "properties": {"LOT": 4}, "preview_token": pv["preview_token"]})))
+        check("other arguments: stale_preview arguments_changed", body.get("reason") == "arguments_changed", body)
+        pv = json.loads(text(c.call("set_user_properties", {"ids": [1001], "properties": {"LOT": 3}, "dry_run": True})))
+        c.call("set_user_properties", {"ids": [1001], "properties": {"LOT": 9}})
+        body = json.loads(text(c.call("set_user_properties", {"ids": [1001], "properties": {"LOT": 3}, "preview_token": pv["preview_token"]})))
+        check("touched object changed since the preview: stale_preview model_changed", body.get("reason") == "model_changed", body)
+        body = json.loads(text(c.call("create_beam", {"start": [0, 0, 0], "end": [1, 0, 0], "dry_run": True})))
+        check("dry_run on a tool without preview: dry_run_unsupported", body.get("error_code") == "dry_run_unsupported" and body.get("nothing_ran") is True, body)
+        c.call("agent_cursors", {"action": "pause"})
+        res = c.call("delete_objects", {"ids": [1002], "dry_run": True})
+        check("paused: a dry run still answers (it changes nothing)", not res.get("isError") and json.loads(text(res)).get("effects", {}).get("deleted") == 1, res)
+        os.remove(os.path.join(appdata, "T3LabTekla", "paused"))
+
+        # the bridge guard: an agent of 1.0.0 (no "dry_run" in health) never gets dry_run, it would ignore it and write
+        old = subprocess.Popen([sys.executable, "-I", FAKE], env=dict(env, T3LABTEKLA_PORT_RANGE="49932-49932", T3LABTEKLA_MOCK_OLD="1"),
+                               stdout=subprocess.PIPE)
+        try:
+            check("old mock agent starts", "49932" in old.stdout.readline().decode())
+            res = c.call("delete_objects", {"ids": [1001], "dry_run": True, "tekla_port": 49932})
+            body = json.loads(text(res)) if res.get("isError") else {}
+            check("guard: dry_run to an old agent is refused by the bridge", body.get("error_code") == "dry_run_unsupported" and body.get("nothing_ran") is True, res)
+            res = c.call("set_user_properties", {"ids": [1001], "properties": {"LOT": 5}, "preview_token": "pv1:" + "0" * 64, "tekla_port": 49932})
+            check("guard: preview_token to an old agent is refused too", json.loads(text(res)).get("error_code") == "dry_run_unsupported", res)
+            st = json.loads(text(c.call("get_status", {"tekla_port": 49932})))
+            check("guard: the old agent changed nothing", st["writes"] == 0 and "1001" in st["udas"], st)
+            res = c.call("set_user_properties", {"ids": [1001], "properties": {"LOT": 5}, "dry_run": False, "tekla_port": 49932})
+            st = json.loads(text(c.call("get_status", {"tekla_port": 49932})))
+            check("guard: dry_run=false is a plain call (sent without it)", not res.get("isError") and st["writes"] == 1, (res, st))
+        finally:
+            old.kill()
         c.close()
 
         act = os.path.join(appdata, "T3LabTekla", "activity.jsonl")

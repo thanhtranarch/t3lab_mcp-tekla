@@ -16,6 +16,12 @@ Cursor / Copilot / T3Lab Harness làm việc với **model đang mở trong Tekl
 
 Đơn vị: **mm, độ**. Object gọi bằng **id** của Tekla. Mỗi tool sửa model kết thúc bằng một `CommitChanges` (một bước Undo).
 
+**Xem trước rồi mới áp dụng** (`modify_parts` trừ start / end, `set_user_properties`, `set_phase`, `delete_objects`): gọi với
+`dry_run: true` để nhận danh sách thay đổi (tính từ giá trị hiện tại, không chạy trong Tekla: `preview_fidelity: "computed"`)
+và `preview_token`; gọi lại đúng tool, đúng tham số kèm `preview_token` để áp dụng đúng như vậy, một lần, kèm kiểm tra lại
+(`verify`). Object bị đổi sau khi xem trước → `stale_preview`. Agent cần token (`%APPDATA%\T3LabTekla\auth_token`, wire protocol 1);
+bridge không bao giờ gửi `dry_run` cho agent cũ không hỗ trợ. Chi tiết: [docs/review-before-apply.md](docs/review-before-apply.md).
+
 ## Cài đặt
 
 Cách dễ nhất: **T3Lab MCP Control → Connect → Tekla Structures** (T3Lab / T3Lab Lite trong Revit), hoặc T3Lab Harness.
@@ -71,6 +77,7 @@ Server `t3lab-tekla-mcp`, cổng 48930–48938, `%APPDATA%\T3LabTekla`, biến m
 
 ```bash
 dotnet run --project tests/conductor_test
+dotnet run --project tests/preview_test
 python -I scripts/gen_tools_snapshot.py --check
 python -I tests/smoke_bridge.py
 python -I tests/test_register.py

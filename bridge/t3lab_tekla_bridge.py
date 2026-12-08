@@ -7,9 +7,17 @@ config points there (run with `python -I`, so a polluted PYTHONPATH such as
 pyRevit's cannot break the interpreter).
 
 Wire to Tekla: TCP 127.0.0.1, one JSON object per line each way:
-    {"id": 1, "method": "health" | "tools/list" | "tools/call", "params": {...}}
-    {"id": 1, "result": {...}} or {"id": 1, "error": {"code", "message"}}
+    {"id": 1, "method": "health" | "tools/list" | "tools/call", "params": {...}, "auth": "<token>"}
+    {"id": 1, "result": {...}} or {"id": 1, "error": {"code", "error_code", "message"}}
 tools/call results are already MCP-shaped ({"content": [...], "isError"}).
+Wire protocol 1: the agent writes a random token to %APPDATA%/T3LabTekla/auth_token and refuses requests without it
+(error_code unauthorized; health then answers a short record). The bridge reads the file for every request. An agent of
+protocol 0 (1.0.0) ignores the field.
+
+Review before apply (docs/review-before-apply.md): a write tool whose inputSchema lists preview_token takes dry_run=true
+(a computed preview and a preview_token) and then the same call with the preview_token. The bridge passes dry_run and
+preview_token only to an agent whose health lists the capability "dry_run"; to any other it answers dry_run_unsupported
+itself (an older agent would ignore dry_run and make the change).
 
 Attaches with Tekla closed: initialize / ping are answered here; tools/list is
 served live and cached (tools_cache.json), from the cache (or the shipped
@@ -91,7 +99,16 @@ AUDIT_DIR = os.path.join(DATA_DIR, "audit")
 AGENT_DIR = os.path.join(DATA_DIR, "agent")      # <version>/T3LabTekla.exe, by install.ps1 or MCP Control Connect
 PAUSE_FILE = os.path.join(DATA_DIR, "paused")     # the T3Lab Agent Bar's Pause Tekla; the agent refuses changes while it exists
 SNAPSHOT_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "tools_snapshot.json")
+TOKEN_FILE = os.path.join(DATA_DIR, "auth_token")  # wire protocol 1: written by the agent (Auth.cs), read here for every request
 SUPPORTED_PROTOCOLS = ("2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05")
+# Review before apply (docs/review-before-apply.md), advertised in initialize: the tools that have it list preview_token in
+# their inputSchema; the agent's health lists the capability "dry_run" (an older agent does not, and the bridge then refuses
+# dry_run / preview_token itself: that agent would ignore them and write).
+PREVIEW_CAPABILITY = "t3lab/reviewBeforeApply"
+PREVIEW_ARGS = ("dry_run", "preview_token")
+PREVIEW_INFO = {"version": 1, "preview_argument": "dry_run", "apply_argument": "preview_token", "health_capability": "dry_run",
+                "fidelity": "computed", "tools": "those whose inputSchema lists preview_token",
+                "refusals": ["stale_preview", "dry_run_unsupported"]}
 
 INSTRUCTIONS = (
     "T3Lab Tekla tools act on the live Tekla Structures session: the model the user has open. Start with get_status. "
@@ -103,6 +120,10 @@ INSTRUCTIONS = (
     "set_user_properties, set_phase, move_objects, copy_objects, delete_objects; show with select_objects. Profiles and "
     "materials must exist in the Tekla catalogs (HEA300, IPE200, PL20, S235JR, C30/37 ...). save_model saves; create_report "
     "runs a report template. run_macro runs a Tekla macro (only when listed: a person-watched client). "
+    "Review before apply: a write tool that lists preview_token (modify_parts, set_user_properties, set_phase, delete_objects) "
+    "takes dry_run=true (changes nothing; returns changes [{id, field, before, after}], warnings, errors, can_apply and a "
+    "preview_token; computed from the objects, not run in Tekla); show the changes, then call the same tool with the same "
+    "arguments and preview_token to apply exactly that (stale_preview = the objects changed: preview again). "
     "For multi-step work call t3lab_narrate first (goal + tasks) and with step=N as you go: the user may watch on the "
     "T3Lab Agent Bar. "
     "Errors with an error_code are JSON: tekla_busy = another AI app is using Tekla and nothing ran (do other work, retry "
@@ -236,6 +257,20 @@ class TeklaError(Exception):
     """The add-in answered with a JSON-RPC error."""
 
 
+class Unauthorized(TeklaError):
+    """The agent refused the request: no token or a wrong one (wire protocol 1). Nothing ran."""
+
+
+def auth_token():
+    """The agent's token (64 hex) from %APPDATA%/T3LabTekla/auth_token, read fresh (an agent writes a new one when it starts)."""
+    try:
+        with open(TOKEN_FILE, "r", encoding="utf-8") as f:
+            token = f.read().strip()
+    except (OSError, UnicodeDecodeError):
+        return None
+    return token if re.match(r"^[A-Za-z0-9_-]{32,512}$", token) else None
+
+
 def log(message):
     sys.stderr.write("[t3lab-tekla-mcp] {}\n".format(message))
     sys.stderr.flush()
@@ -246,7 +281,7 @@ refresh_options()
 
 # --------------------------------------------------------------------------- Tekla side
 
-def rpc(port, method, params=None, timeout=CALL_TIMEOUT, request_id=1):
+def rpc(port, method, params=None, timeout=CALL_TIMEOUT, request_id=1, retry_auth=True):
     try:
         sock = socket.create_connection(("127.0.0.1", port), timeout=CONNECT_TIMEOUT)
     except OSError as ex:
@@ -256,13 +291,21 @@ def rpc(port, method, params=None, timeout=CALL_TIMEOUT, request_id=1):
         message = {"id": request_id, "method": method}
         if params is not None:
             message["params"] = params
+        token = auth_token()
+        if token:
+            message["auth"] = token
         sock.sendall((json.dumps(message, ensure_ascii=False) + "\n").encode("utf-8"))
         line = sock.makefile("rb").readline()
     if not line:
         raise TeklaError("The Tekla agent closed the connection without answering (Tekla may be closing).")
     reply = json.loads(line.decode("utf-8"))
     if "error" in reply and reply["error"]:
-        raise TeklaError(reply["error"].get("message", "unknown error"))
+        error = reply["error"]
+        if error.get("error_code") == "unauthorized" or error.get("code") == -32001:
+            if retry_auth:   # nothing ran: read the token file again (the agent may have just written it) and try once more
+                return rpc(port, method, params, timeout, request_id, retry_auth=False)
+            raise Unauthorized(error.get("message") or "unauthorized")
+        raise TeklaError(error.get("message", "unknown error"))
     return reply.get("result")
 
 
@@ -277,6 +320,12 @@ def health(port, timeout=HEALTH_TIMEOUT):
     if not isinstance(info, dict) or info.get("app") != "T3LabTekla":
         return None   # something else listens there
     return info
+
+
+def capabilities(info):
+    """The optional features an agent's health lists (only with the right token: a short health lists none)."""
+    caps = (info or {}).get("capabilities")
+    return [c for c in caps if isinstance(c, str)] if isinstance(caps, list) else []
 
 
 def scan():
@@ -731,7 +780,76 @@ def call_tool(params):
     return result
 
 
+def truthy(value):
+    """dry_run as the agent reads it: true / false, 1 / 0, yes / no, on / off; anything else counts as true (a preview)."""
+    if value is None or value is False:
+        return False
+    if value is True:
+        return True
+    text = str(value).strip().lower()
+    return text not in ("false", "0", "no", "off", "")
+
+
+def preview_target(pinned):
+    """(port, health) of the agent a preview call goes to: the pinned one, else the current one, else another live one
+    (started when none answers). Raises Unreachable."""
+    if pinned:
+        info = health(int(pinned))
+        if not info:
+            raise Unreachable("port {}".format(pinned))
+        return int(pinned), info
+    with State.lock:
+        current = State.current_port
+    if current:
+        info = health(current)
+        if info:
+            return current, info
+    found = scan()
+    if not found and start_agents():
+        deadline = time.time() + AGENT_START_WAIT
+        while time.time() < deadline and not found:
+            time.sleep(1.0)
+            found = scan()
+    if not found:
+        raise Unreachable(NOT_RUNNING)
+    with State.lock:
+        State.current_port = found[0]["port"]
+    return found[0]["port"], found[0]
+
+
+def preview_guard(name, args, pinned):
+    """K.3 rule 3: dry_run / preview_token reach only an agent whose live health lists "dry_run". Returns (refusal, pinned):
+    a refusal to answer, or the port to send to (pinned there: no fail-over, the token lives in that agent only)."""
+    keys = [k for k in list(args) if isinstance(k, str) and k.lower() in PREVIEW_ARGS]
+    if not keys:
+        return None, pinned
+    try:
+        port, info = preview_target(pinned)
+    except Unreachable:
+        return coded("tekla_not_running", NOT_RUNNING if not pinned else "No T3Lab Tekla agent on port {} (pinned call not run).".format(pinned),
+                     True), pinned
+    if "dry_run" in capabilities(info):
+        return None, port
+    if info.get("authorized") is False:
+        return coded("unauthorized", "The T3Lab Tekla agent on port {} needs its auth token, and %APPDATA%/T3LabTekla/auth_token could not be "
+                     "read. Nothing was run.".format(port), True,
+                     hint="Restart Tekla Structures (the agent writes its token when it starts), then retry."), pinned
+    wants = any(truthy(args[k]) if k.lower() == "dry_run" else bool(args[k]) for k in keys)
+    if not wants:      # dry_run=false / an empty token: a plain call, sent without them
+        for k in keys:
+            args.pop(k, None)
+        return None, pinned
+    return coded("dry_run_unsupported",
+                 "The T3Lab Tekla agent on port {} (version {}) has no review before apply: {} was not sent, nothing was run.".format(
+                     port, info.get("version") or "unknown", " / ".join(sorted(k.lower() for k in keys))), False,
+                 hint="Update the T3Lab Tekla MCP (MCP Control Connect or scripts/install.ps1), or call the tool without dry_run / "
+                      "preview_token after the user agreed to the change.", port=port), pinned
+
+
 def forward_call(name, args, pinned):
+    refused, pinned = preview_guard(name, args, pinned)
+    if refused is not None:
+        return refused
     try:
         # lane + queue_wait_s: the agent's fair queue answers tekla_busy instead of running the call late
         # sent_at: the deadline counts from here (time on the wire included)
@@ -747,6 +865,9 @@ def forward_call(name, args, pinned):
     except socket.timeout:
         return coded("timeout", "Tekla did not answer within {} s. It may still be working.".format(int(CALL_TIMEOUT)), False,
                      nothing_ran=False, hint="Check get_status before retrying a change.")
+    except Unauthorized as ex:
+        return coded("unauthorized", "The T3Lab Tekla agent refused the call: {}".format(ex), True,
+                     hint="Restart Tekla Structures (the agent writes its token to %APPDATA%/T3LabTekla/auth_token), then retry.")
     except (TeklaError, OSError, ValueError) as ex:
         return coded("bridge_error", "Bridge error: {}".format(ex), True, nothing_ran=False)
     return cap(result)
@@ -791,7 +912,7 @@ def handle(message, pool):
         version = requested if requested in SUPPORTED_PROTOCOLS else SUPPORTED_PROTOCOLS[1]
         reply(request_id, {
             "protocolVersion": version,
-            "capabilities": {"tools": {"listChanged": True}},
+            "capabilities": {"tools": {"listChanged": True}, "experimental": {PREVIEW_CAPABILITY: PREVIEW_INFO}},
             "serverInfo": {"name": SERVER_NAME, "title": "T3Lab Tekla", "version": BRIDGE_VERSION},
             "instructions": INSTRUCTIONS,
         })

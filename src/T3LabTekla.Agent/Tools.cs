@@ -214,7 +214,7 @@ namespace T3LabTekla.Agent
                     beam.Material.MaterialString = "S235JR";
                     beam.Class = "3";
                     Tk.ApplyPart(beam, a);
-                    Tk.Check(beam.Insert(), "Inserting the beam");
+                    Tk.Do(() => beam.Insert(), "Inserting the beam");
                     return Tk.Info(beam, false);
                 });
 
@@ -234,7 +234,7 @@ namespace T3LabTekla.Agent
                     col.Material.MaterialString = "S235JR";
                     col.Class = "2";
                     Tk.ApplyPart(col, a);
-                    Tk.Check(col.Insert(), "Inserting the column");
+                    Tk.Do(() => col.Insert(), "Inserting the column");
                     return Tk.Info(col, false);
                 });
 
@@ -252,7 +252,7 @@ namespace T3LabTekla.Agent
                     plate.Material.MaterialString = "S235JR";
                     plate.Class = "4";
                     Tk.ApplyPart(plate, a);
-                    Tk.Check(plate.Insert(), "Inserting the plate");
+                    Tk.Do(() => plate.Insert(), "Inserting the plate");
                     return Tk.Info(plate, false);
                 });
 
@@ -273,7 +273,7 @@ namespace T3LabTekla.Agent
                         LabelZ = a.Str("labels_z", ""),
                         Origin = a.Pt("origin", new Point(0, 0, 0)),
                     };
-                    Tk.Check(g.Insert(), "Inserting the grid");
+                    Tk.Do(() => g.Insert(), "Inserting the grid");
                     return Tk.Info(g, false);
                 });
 
@@ -307,7 +307,7 @@ namespace T3LabTekla.Agent
                     foreach (int id in bolted.Skip(1)) bolts.AddOtherPartToBolt(Tk.As<Part>(Tk.Get(m, id)));
                     foreach (double dx in Nums(a, "dist_x", 100)) bolts.AddBoltDistX(dx);
                     foreach (double dy in Nums(a, "dist_y", 0)) bolts.AddBoltDistY(dy);
-                    Tk.Check(bolts.Insert(), "Inserting the bolts");
+                    Tk.Do(() => bolts.Insert(), "Inserting the bolts");
                     return Tk.Info(bolts, false);
                 });
 
@@ -326,7 +326,7 @@ namespace T3LabTekla.Agent
                         TypeAbove = Tk.Enum(a, "type", BaseWeld.WeldTypeEnum.WELD_TYPE_FILLET),
                         ShopWeld = a.Bool("shop", true),
                     };
-                    Tk.Check(weld.Insert(), "Inserting the weld");
+                    Tk.Do(() => weld.Insert(), "Inserting the weld");
                     return Tk.Info(weld, false);
                 });
         }
@@ -343,65 +343,23 @@ namespace T3LabTekla.Agent
     {
         public static void Register()
         {
-            Registry.Add("modify_parts", "Modify parts", ToolKind.Write,
-                "Change parts: name, profile, material, class, finish, position; beams also start / end points (mm).",
+            Registry.AddPlanned("modify_parts", "Modify parts",
+                "Change parts: name, profile, material, class, finish, position; beams also start / end points (mm). " +
+                "dry_run previews field changes (not start / end).",
                 ObjR("ids", Ids, P("start", Pt("New start point (beams)")), P("end", Pt("New end point (beams)")), Tk.PartProps),
-                (m, a) =>
-                {
-                    var changed = new List<object>();
-                    foreach (ModelObject o in Tk.GetAll(m, a.Ids()))
-                    {
-                        Part part = Tk.As<Part>(o);
-                        Tk.ApplyPart(part, a);
-                        if (part is Beam beam)
-                        {
-                            if (a.Has("start")) beam.StartPoint = a.ReqPt("start");
-                            if (a.Has("end")) beam.EndPoint = a.ReqPt("end");
-                        }
-                        Tk.Check(part.Modify(), $"Modifying {part.Identifier.ID}");
-                        changed.Add(Tk.Info(part, false));
-                    }
-                    return new Dictionary<string, object> { ["modified"] = changed.Count, ["objects"] = changed };
-                });
+                PlanModifyParts,
+                noPreview: a => a.Has("start") || a.Has("end")
+                    ? "modify_parts has no preview for start / end (geometry) yet: only for name, profile, material, class, finish and position."
+                    : null);
 
-            Registry.Add("set_user_properties", "Set user properties", ToolKind.Write,
+            Registry.AddPlanned("set_user_properties", "Set user properties",
                 "Set user-defined attributes (UDAs) on objects: properties = {name: value}; numbers stay numbers (whole numbers as integers).",
                 ObjR("ids,properties", Ids, P("properties", ObjAny("UDA name to value"))),
-                (m, a) =>
-                {
-                    if (!(a.Raw("properties") is Dictionary<string, object> props) || props.Count == 0)
-                        throw new ToolError("'properties' must be an object {name: value}.");
-                    var objs = Tk.GetAll(m, a.Ids());
-                    foreach (ModelObject o in objs)
-                        foreach (var kv in props)
-                        {
-                            bool ok;
-                            switch (kv.Value)
-                            {
-                                case int i: ok = o.SetUserProperty(kv.Key, i); break;
-                                case long l when l >= int.MinValue && l <= int.MaxValue: ok = o.SetUserProperty(kv.Key, (int)l); break;
-                                case decimal d: ok = o.SetUserProperty(kv.Key, (double)d); break;
-                                case double f: ok = o.SetUserProperty(kv.Key, f); break;
-                                default: ok = o.SetUserProperty(kv.Key, Convert.ToString(kv.Value, CultureInfo.InvariantCulture) ?? ""); break;
-                            }
-                            Tk.Check(ok, $"Setting {kv.Key} on {o.Identifier.ID}");
-                        }
-                    return new Dictionary<string, object> { ["objects"] = objs.Count, ["properties"] = props.Keys.ToList() };
-                });
+                PlanUserProperties);
 
-            Registry.Add("set_phase", "Set phase", ToolKind.Write, "Move objects to a phase (by phase number, see list_phases).",
+            Registry.AddPlanned("set_phase", "Set phase", "Move objects to a phase (by phase number, see list_phases).",
                 ObjR("ids,phase", Ids, P("phase", Int("Phase number"))),
-                (m, a) =>
-                {
-                    int number = a.Int("phase", 0);
-                    Phase target = null;
-                    foreach (Phase p in m.GetPhases())
-                        if (p.PhaseNumber == number) target = p;
-                    if (target == null) throw new ToolError($"No phase {number} (list_phases shows them).");
-                    var objs = Tk.GetAll(m, a.Ids());
-                    foreach (ModelObject o in objs) Tk.Check(o.SetPhase(target), $"Setting the phase of {o.Identifier.ID}");
-                    return new Dictionary<string, object> { ["objects"] = objs.Count, ["phase"] = number };
-                });
+                PlanPhase);
 
             Registry.Add("move_objects", "Move objects", ToolKind.Write, "Move objects by a vector [dx, dy, dz] in mm.",
                 ObjR("ids,vector", Ids, P("vector", Pt("Translation [dx, dy, dz] mm"))),
@@ -409,7 +367,7 @@ namespace T3LabTekla.Agent
                 {
                     Point v = a.ReqPt("vector");
                     var objs = Tk.GetAll(m, a.Ids());
-                    foreach (ModelObject o in objs) Tk.Check(Operation.MoveObject(o, new Vector(v.X, v.Y, v.Z)), $"Moving {o.Identifier.ID}");
+                    foreach (ModelObject o in objs) Tk.Do(() => Operation.MoveObject(o, new Vector(v.X, v.Y, v.Z)), $"Moving {o.Identifier.ID}");
                     return new Dictionary<string, object> { ["moved"] = objs.Count };
                 });
 
@@ -424,20 +382,14 @@ namespace T3LabTekla.Agent
                     foreach (ModelObject o in Tk.GetAll(m, a.Ids()))
                         for (int i = 1; i <= count; i++)
                         {
-                            ModelObject copy = Operation.CopyObject(o, new Vector(v.X * i, v.Y * i, v.Z * i));
+                            ModelObject copy = Tk.Edit(() => Operation.CopyObject(o, new Vector(v.X * i, v.Y * i, v.Z * i)));
                             if (copy == null) throw new ToolError($"Copying {o.Identifier.ID} failed in Tekla Structures.");
                             created.Add(copy.Identifier.ID);
                         }
                     return new Dictionary<string, object> { ["created"] = created };
                 });
 
-            Registry.Add("delete_objects", "Delete objects", ToolKind.Write, "Delete objects by id.", ObjR("ids", Ids),
-                (m, a) =>
-                {
-                    var objs = Tk.GetAll(m, a.Ids());
-                    foreach (ModelObject o in objs) Tk.Check(o.Delete(), $"Deleting {o.Identifier.ID}");
-                    return new Dictionary<string, object> { ["deleted"] = objs.Count };
-                }, destructive: true);
+            Registry.AddPlanned("delete_objects", "Delete objects", "Delete objects by id.", ObjR("ids", Ids), PlanDelete, destructive: true);
 
             Registry.Add("select_objects", "Select objects", ToolKind.Read,
                 "Select objects in the Tekla Structures window so the user sees them (an empty list clears the selection).",
@@ -449,6 +401,179 @@ namespace T3LabTekla.Agent
                     new Tekla.Structures.Model.UI.ModelObjectSelector().Select(list);
                     return new Dictionary<string, object> { ["selected"] = list.Count };
                 });
+        }
+
+        // ---------------------------------------------------------------- planners (review before apply, Preview.cs)
+        // Each reads every object and field first and edits nothing; Execute makes the edits. A wrong id or a wrong value fails
+        // before the first edit.
+
+        static readonly string[] PartTexts = { "name", "profile", "material", "class", "finish" };
+        static readonly string[] PartEnums = { "depth", "plane", "rotation" };
+        static readonly string[] PartOffsets = { "depth_offset", "plane_offset", "rotation_offset" };
+
+        /// <summary>A part field as the change list shows it (the names of the tool's arguments).</summary>
+        static object PartField(Part p, string field)
+        {
+            switch (field)
+            {
+                case "name": return p.Name;
+                case "profile": return p.Profile?.ProfileString;
+                case "material": return p.Material?.MaterialString;
+                case "class": return p.Class;
+                case "finish": return p.Finish;
+                case "depth": return p.Position.Depth.ToString();
+                case "plane": return p.Position.Plane.ToString();
+                case "rotation": return p.Position.Rotation.ToString();
+                case "depth_offset": return Tk.R(p.Position.DepthOffset);
+                case "plane_offset": return Tk.R(p.Position.PlaneOffset);
+                case "rotation_offset": return Tk.R(p.Position.RotationOffset);
+                default: throw new ToolError("Unknown part field " + field);
+            }
+        }
+
+        static Plan PlanModifyParts(Model m, Args a)
+        {
+            var parts = Tk.GetAll(m, a.Ids()).Select(o => Tk.As<Part>(o)).ToList();
+            Point start = a.Has("start") ? a.ReqPt("start") : null, end = a.Has("end") ? a.ReqPt("end") : null;
+            var plan = new Plan();
+            foreach (Part part in parts)
+            {
+                int id = part.Identifier.ID;
+                Func<Model, object> back(string f) => mm => PartField(Tk.As<Part>(Tk.Get(mm, id)), f);
+                foreach (string f in PartTexts)
+                    if (a.Has(f)) plan.Add(part, f, PartField(part, f), a.Str(f), null, back(f));
+                if (a.Has("depth")) plan.Add(part, "depth", PartField(part, "depth"), Tk.Enum(a, "depth", part.Position.Depth).ToString(), null, back("depth"));
+                if (a.Has("plane")) plan.Add(part, "plane", PartField(part, "plane"), Tk.Enum(a, "plane", part.Position.Plane).ToString(), null, back("plane"));
+                if (a.Has("rotation"))
+                    plan.Add(part, "rotation", PartField(part, "rotation"), Tk.Enum(a, "rotation", part.Position.Rotation).ToString(), null, back("rotation"));
+                foreach (string f in PartOffsets)
+                    if (a.Has(f)) plan.Add(part, f, PartField(part, f), Tk.R(a.Num(f, 0)), f == "rotation_offset" ? "degrees" : "mm", back(f));
+            }
+            if (a.Has("profile") || a.Has("material"))
+                plan.Warn("Tekla checks profile and material against its catalogs only when the change runs (a computed preview cannot).");
+            if (PartTexts.Take(4).Any(a.Has))
+            {
+                var stale = parts.Where(pt =>
+                {
+                    try { return !Operation.IsNumberingUpToDate(pt); }
+                    catch (ArgumentException) { return false; }
+                }).Select(pt => pt.Identifier.ID).ToList();
+                plan.Warn("Part and assembly marks may go out of date: run numbering in Tekla after the change." +
+                    (stale.Count > 0 ? $" Numbering is already out of date for {stale.Count} of these parts." : ""), stale.Count > 0 ? stale : null);
+            }
+            plan.Result = new Dictionary<string, object> { ["modified"] = parts.Count };
+            plan.Execute = () =>
+            {
+                var changed = new List<object>();
+                foreach (Part part in parts)
+                {
+                    Tk.ApplyPart(part, a);
+                    if (part is Beam beam)
+                    {
+                        if (start != null) beam.StartPoint = start;
+                        if (end != null) beam.EndPoint = end;
+                    }
+                    Tk.Do(() => part.Modify(), $"Modifying {part.Identifier.ID}");
+                    changed.Add(Tk.Info(part, false));
+                }
+                return new Dictionary<string, object> { ["modified"] = changed.Count, ["objects"] = changed };
+            };
+            return plan;
+        }
+
+        /// <summary>A UDA value as Tekla stores it: whole numbers as integers, other numbers as doubles, the rest as text.</summary>
+        static object UdaValue(object v)
+        {
+            switch (v)
+            {
+                case int i: return i;
+                case long l when l >= int.MinValue && l <= int.MaxValue: return (int)l;
+                case decimal d: return (double)d;
+                case double f: return f;
+                default: return Convert.ToString(v, CultureInfo.InvariantCulture) ?? "";
+            }
+        }
+
+        static object UserProperty(ModelObject o, string name) => Tk.UserProperties(o).TryGetValue(name, out object v) ? v : null;
+
+        static Plan PlanUserProperties(Model m, Args a)
+        {
+            if (!(a.Raw("properties") is Dictionary<string, object> props) || props.Count == 0)
+                throw new ToolError("'properties' must be an object {name: value}.");
+            var values = props.Select(kv => new KeyValuePair<string, object>(kv.Key, UdaValue(kv.Value))).ToList();
+            var objs = Tk.GetAll(m, a.Ids());
+            var plan = new Plan();
+            foreach (ModelObject o in objs)
+            {
+                int id = o.Identifier.ID;
+                foreach (var kv in values)
+                {
+                    string name = kv.Key;
+                    plan.Add(o, name, UserProperty(o, name), kv.Value is double f ? Tk.R(f) : kv.Value, null, mm => UserProperty(Tk.Get(mm, id), name));
+                }
+            }
+            plan.Warn("Tekla checks UDA names and types only when the change runs (a name not defined for the object type can be refused).");
+            plan.Result = new Dictionary<string, object> { ["objects"] = objs.Count, ["properties"] = props.Keys.ToList() };
+            plan.Execute = () =>
+            {
+                foreach (ModelObject o in objs)
+                    foreach (var kv in values)
+                    {
+                        object v = kv.Value;
+                        Tk.Do(() => v is int i ? o.SetUserProperty(kv.Key, i)
+                                : v is double f ? o.SetUserProperty(kv.Key, f)
+                                : o.SetUserProperty(kv.Key, (string)v),
+                            $"Setting {kv.Key} on {o.Identifier.ID}");
+                    }
+                return plan.Result;
+            };
+            return plan;
+        }
+
+        static object PhaseOf(ModelObject o) => o.GetPhase(out Phase p) ? (object)p.PhaseNumber : null;
+
+        static Plan PlanPhase(Model m, Args a)
+        {
+            int number = a.Int("phase", 0);
+            Phase target = null;
+            foreach (Phase p in m.GetPhases())
+                if (p.PhaseNumber == number) target = p;
+            if (target == null) throw new ToolError($"No phase {number} (list_phases shows them).");
+            var objs = Tk.GetAll(m, a.Ids());
+            var plan = new Plan();
+            foreach (ModelObject o in objs)
+            {
+                int id = o.Identifier.ID;
+                plan.Add(o, "phase", PhaseOf(o), number, null, mm => PhaseOf(Tk.Get(mm, id)));
+            }
+            plan.Result = new Dictionary<string, object> { ["objects"] = objs.Count, ["phase"] = number };
+            plan.Execute = () =>
+            {
+                foreach (ModelObject o in objs) Tk.Do(() => o.SetPhase(target), $"Setting the phase of {o.Identifier.ID}");
+                return plan.Result;
+            };
+            return plan;
+        }
+
+        static Plan PlanDelete(Model m, Args a)
+        {
+            var objs = Tk.GetAll(m, a.Ids());
+            var plan = new Plan();
+            foreach (ModelObject o in objs)
+            {
+                int id = o.Identifier.ID;
+                // [ASSUMPTION] SelectModelObject answers null for a deleted id (Tk.Get relies on the same)
+                plan.Add(o, "exists", true, false, null, mm => mm.SelectModelObject(new Tekla.Structures.Identifier(id)) != null);
+            }
+            plan.Warn("Tekla also deletes what depends on these objects (bolts, welds, cuts, fittings, components on them); only the objects named are listed.",
+                objs.Select(o => o.Identifier.ID));
+            plan.Result = new Dictionary<string, object> { ["deleted"] = objs.Count };
+            plan.Execute = () =>
+            {
+                foreach (ModelObject o in objs) Tk.Do(() => o.Delete(), $"Deleting {o.Identifier.ID}");
+                return plan.Result;
+            };
+            return plan;
         }
     }
 
@@ -490,7 +615,7 @@ namespace T3LabTekla.Agent
                 ObjR("name", P("name", Str("Macro file name, e.g. MyMacro.cs"))),
                 (m, a) =>
                 {
-                    Tk.Check(Operation.RunMacro(a.ReqStr("name")), "Starting the macro");
+                    Tk.Do(() => Operation.RunMacro(a.ReqStr("name")), "Starting the macro");
                     return new Dictionary<string, object> { ["started"] = a.Str("name") };
                 });
         }

@@ -29,6 +29,8 @@ jobs:
           done
       - name: Fair call queue (Conductor.cs, no Tekla needed)
         run: dotnet run --project tests/conductor_test -nologo
+      - name: Review before apply and wire token (PreviewTokens.cs, Auth.cs, no Tekla needed)
+        run: dotnet run --project tests/preview_test -nologo
       - name: Tools snapshot up to date
         run: python -I scripts/gen_tools_snapshot.py --check
       - name: Bridge smoke (mock agent)
