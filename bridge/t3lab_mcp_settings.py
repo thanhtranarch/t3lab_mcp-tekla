@@ -1,6 +1,6 @@
 """T3Lab MCP Settings: connect AI apps to a T3Lab MCP and choose what they may do there.
 
-    python -I t3lab_mcp_settings.py [--host=Revit]               the window (or: python -I bridge.py settings)
+    python -I t3lab_mcp_settings.py [--host=Revit] [--tab=settings] the window (or: python -I bridge.py settings)
     python -I t3lab_mcp_settings.py --host=Revit --dump          the settings as JSON
     python -I t3lab_mcp_settings.py --host=Revit --set tier=read deny=a,b queue_wait_s=60 audit=off paused=on autostart=off
 
@@ -207,74 +207,186 @@ def connect_command(host, mode, appdata=None):
 
 # --------------------------------------------------------------------------- the window
 
-LIGHT = dict(bg="#FFFFFF", card="#F3F4F6", line="#E5E7EB", text="#111827", muted="#6B7280", accent="#EA680C", ok="#16A34A",
-             bad="#DC2626")
+# T3Style light palette (bar colours) + the surfaces of this window
+LIGHT = dict(bg="#FFFFFF", canvas="#F7F7F8", card="#F9FAFB", line="#E5E7EB", line2="#D1D5DB", text="#111827", muted="#6B7280",
+             accent="#EA680C", accent_dark="#C2410C", accent_soft="#FFF7ED", accent_off="#F5B48A", ok="#16A34A", ok_text="#166534",
+             ok_soft="#DCFCE7", bad="#DC2626", bad_text="#991B1B", bad_soft="#FEE2E2", console="#1F2937", console_text="#E5E7EB")
+AI_APPS = "Claude Desktop, Claude Code, Codex, Cursor, VS Code, Gemini CLI, Windsurf and Antigravity"
 
 
-def run(host):
+def run(host, tab="connect"):
     import tkinter as tk
-    from tkinter import ttk
+    from tkinter import font as tkfont
 
+    if os.name == "nt":
+        try:   # sharp text on a scaled screen
+            import ctypes
+            ctypes.windll.shcore.SetProcessDpiAwareness(1)
+        except (ImportError, AttributeError, OSError):
+            pass
     P = LIGHT
+    h = HOSTS[host]
     root = tk.Tk()
     root.title("T3Lab {} MCP Settings".format(host))
-    root.geometry("520x560")
-    root.minsize(460, 500)
-    root.configure(bg=P["bg"])
-    style = ttk.Style(root)
-    try:
-        style.theme_use("clam")
-    except tk.TclError:
-        pass
-    font, bold, small = ("Segoe UI", 9), ("Segoe UI", 9, "bold"), ("Segoe UI", 8)
-    style.configure(".", background=P["bg"], foreground=P["text"], font=font)
-    style.configure("TNotebook", background=P["bg"], borderwidth=0)
-    style.configure("TNotebook.Tab", padding=(14, 4), background=P["card"])
-    style.map("TNotebook.Tab", background=[("selected", P["bg"])])
-    style.configure("Muted.TLabel", foreground=P["muted"], font=small)
-    style.configure("Head.TLabel", font=bold)
-    style.configure("Accent.TButton", foreground="#FFFFFF", background=P["accent"])
-    style.map("Accent.TButton", background=[("active", "#C2410C")])
+    root.configure(bg=P["canvas"])
+    families = set(tkfont.families(root))
+    ui = next((f for f in ("Segoe UI", "Inter", "Helvetica Neue", "DejaVu Sans") if f in families), "TkDefaultFont")
+    mono = next((f for f in ("Cascadia Mono", "Consolas", "DejaVu Sans Mono") if f in families), "TkFixedFont")
+    F = dict(title=(ui, 13, "bold"), head=(ui, 10, "bold"), body=(ui, 10), small=(ui, 9), mono=(mono, 9))
+    px = root.winfo_fpixels("1i") / 96.0          # 1.0 at 100 %, 1.25 at 125 %
+    wrap = int(470 * px)
+    state = {"busy": False, "tab": None}
 
-    state = {"host": host, "busy": False}
-    header = ttk.Frame(root, padding=(12, 10, 12, 4))
+    # -- small widgets: flat buttons, switches, cards, rows
+    def label(parent, text="", font=None, fg=None, **kw):
+        return tk.Label(parent, text=text, font=font or F["body"], fg=fg or P["text"], bg=parent["bg"], anchor="w", justify="left", **kw)
+
+    def button(parent, text, command, kind="secondary"):
+        base, fg, hover, border = {"primary": (P["accent"], "#FFFFFF", P["accent_dark"], P["accent"]),
+                                   "secondary": (P["bg"], P["text"], P["card"], P["line2"]),
+                                   "danger": (P["bg"], P["bad"], P["bad_soft"], P["line2"])}[kind]
+        b = tk.Label(parent, text=text, font=F["head"] if kind == "primary" else F["body"], bg=base, fg=fg, padx=14, pady=5,
+                     cursor="hand2", highlightthickness=1, highlightbackground=border, highlightcolor=border)
+        b.on = True
+
+        def enabled(on):
+            b.on = on
+            b.configure(cursor="hand2" if on else "arrow", bg=base if on or kind != "primary" else P["accent_off"],
+                        fg=fg if on or kind == "primary" else P["line2"])
+        b.enabled = enabled
+        b.bind("<Enter>", lambda e: b.on and b.configure(bg=hover))
+        b.bind("<Leave>", lambda e: b.on and b.configure(bg=base))
+        b.bind("<ButtonRelease-1>", lambda e: b.on and command())
+        return b
+
+    def switch(parent, var):
+        c = tk.Canvas(parent, width=40, height=22, bg=parent["bg"], highlightthickness=0, cursor="hand2")
+
+        def draw(*_):
+            c.delete("all")
+            col = P["accent"] if var.get() else P["line2"]
+            c.create_oval(1, 1, 21, 21, fill=col, outline=col)
+            c.create_oval(19, 1, 39, 21, fill=col, outline=col)
+            c.create_rectangle(11, 1, 29, 21, fill=col, outline=col)
+            x = 29 if var.get() else 11
+            c.create_oval(x - 8, 3, x + 8, 19, fill="#FFFFFF", outline="#FFFFFF")
+        c.bind("<Button-1>", lambda e: var.set(not var.get()))
+        var.trace_add("write", draw)
+        draw()
+        return c
+
+    def card(parent, title, sub=None):
+        outer = tk.Frame(parent, bg=P["bg"], highlightthickness=1, highlightbackground=P["line"], highlightcolor=P["line"])
+        inner = tk.Frame(outer, bg=P["bg"])
+        inner.pack(fill="both", expand=True, padx=16, pady=(12, 14))
+        top = tk.Frame(inner, bg=P["bg"])
+        top.pack(fill="x")
+        label(top, title, F["head"]).pack(side="left")
+        if sub:
+            label(inner, sub, F["small"], P["muted"], wraplength=wrap).pack(fill="x", pady=(2, 0))
+        return outer, inner, top
+
+    def row(parent, title, sub, first=False):
+        if not first:
+            tk.Frame(parent, bg=P["line"], height=1).pack(fill="x")
+        r = tk.Frame(parent, bg=P["bg"])
+        r.pack(fill="x", pady=8)
+        text = tk.Frame(r, bg=P["bg"])
+        text.pack(side="left", fill="x", expand=True)
+        label(text, title).pack(fill="x")
+        label(text, sub, F["small"], P["muted"]).pack(fill="x")
+        return r
+
+    def field(parent, var, width):
+        return tk.Entry(parent, textvariable=var, width=width, font=F["body"], relief="flat", bg=P["bg"], fg=P["text"],
+                        insertbackground=P["text"], highlightthickness=1, highlightbackground=P["line2"], highlightcolor=P["accent"])
+
+    # -- header: logo, name, bridge state
+    bridge = bridge_path(host)
+    header = tk.Frame(root, bg=P["bg"])
     header.pack(fill="x")
-    ttk.Label(header, text="●  T3Lab {} MCP Settings".format(host), style="Head.TLabel").pack(side="left")
+    head = tk.Frame(header, bg=P["bg"])
+    head.pack(fill="x", padx=20, pady=(16, 10))
+    logo = tk.Canvas(head, width=34, height=34, bg=P["bg"], highlightthickness=0)
+    logo.create_rectangle(0, 0, 34, 34, fill=P["accent"], outline=P["accent"])
+    logo.create_text(17, 17, text="T3", fill="#FFFFFF", font=(ui, 11, "bold"))
+    logo.pack(side="left")
+    names = tk.Frame(head, bg=P["bg"])
+    names.pack(side="left", padx=(12, 0))
+    label(names, "T3Lab {} MCP".format(host), F["title"]).pack(fill="x")
+    label(names, "Settings for every AI app that uses it", F["small"], P["muted"]).pack(fill="x")
+    pill_ok = bridge is not None
+    tk.Label(head, text="●  " + ("Bridge installed" if pill_ok else "Bridge not installed"), font=F["small"],
+             fg=P["ok_text"] if pill_ok else P["bad_text"], bg=P["ok_soft"] if pill_ok else P["bad_soft"], padx=10, pady=3
+             ).pack(side="right")
 
-    tabs = ttk.Notebook(root)
-    tabs.pack(fill="both", expand=True, padx=12)
-    connect_tab = ttk.Frame(tabs, padding=12)
-    settings_tab = ttk.Frame(tabs, padding=12)
-    tabs.add(connect_tab, text="Connect")
-    tabs.add(settings_tab, text="Settings")
+    tabbar = tk.Frame(header, bg=P["bg"])
+    tabbar.pack(fill="x", padx=12)
+    tk.Frame(root, bg=P["line"], height=1).pack(fill="x")
 
-    # Connect
-    where = ttk.Label(connect_tab, style="Muted.TLabel", wraplength=440, justify="left")
-    where.pack(fill="x")
-    row = ttk.Frame(connect_tab)
-    row.pack(fill="x", pady=(8, 6))
-    out = tk.Text(connect_tab, height=6, wrap="word", font=("Consolas", 9), relief="flat", bg=P["card"], fg=P["text"],
-                  highlightthickness=0, padx=6, pady=4)
-    snippet = tk.Text(connect_tab, height=10, wrap="none", font=("Consolas", 9), relief="flat", bg=P["card"], fg=P["text"],
-                      highlightthickness=0, padx=6, pady=4)
+    # -- footer: copyright, status, Save
+    footer = tk.Frame(root, bg=P["bg"], highlightthickness=0)
+    footer.pack(side="bottom", fill="x")
+    tk.Frame(footer, bg=P["line"], height=1).pack(fill="x")
+    foot = tk.Frame(footer, bg=P["bg"])
+    foot.pack(fill="x", padx=20, pady=10)
+    label(foot, "© Copyright by T3Lab", F["small"], P["muted"]).pack(side="left")
+    status = label(foot, "", F["small"], P["muted"])
+    status.pack(side="left", padx=(14, 0))
 
-    def write_out(text, clear=False):
+    body = tk.Frame(root, bg=P["canvas"])
+    body.pack(fill="both", expand=True, padx=20, pady=16)
+    pages = {"connect": tk.Frame(body, bg=P["canvas"]), "settings": tk.Frame(body, bg=P["canvas"])}
+
+    # -- Connect
+    page = pages["connect"]
+    other, other_in, other_top = card(page, "Other AI apps", "Add this to the MCP config of an app that is not listed above.")
+    other.pack(side="bottom", fill="x", pady=(12, 0))
+    snippet = tk.Text(other_in, height=8, wrap="none", font=F["mono"], relief="flat", bg=P["card"], fg=P["text"], padx=10, pady=8,
+                      highlightthickness=1, highlightbackground=P["line"], highlightcolor=P["line"])
+    snippet.pack(fill="x", pady=(10, 0))
+    snippet.insert("1.0", config_snippet(host))
+    snippet.configure(state="disabled")
+
+    def copy_snippet():
+        root.clipboard_clear()
+        root.clipboard_append(snippet.get("1.0", "end").strip())
+        copy_btn.configure(text="Copied")
+        root.after(1500, lambda: copy_btn.configure(text="Copy"))
+    copy_btn = button(other_top, "Copy", copy_snippet)
+    copy_btn.pack(side="right")
+
+    apps, apps_in, _ = card(page, "Connect AI apps", "Adds the server '{}' to {}, whichever are on this PC. Their config files are "
+                                                     "backed up first.".format(h["server"], AI_APPS))
+    apps.pack(fill="both", expand=True)
+    actions = tk.Frame(apps_in, bg=P["bg"])
+    actions.pack(fill="x", pady=(12, 10))
+    out = tk.Text(apps_in, height=5, wrap="word", font=F["mono"], relief="flat", bg=P["console"], fg=P["console_text"], padx=10,
+                  pady=8, highlightthickness=0, insertbackground=P["console_text"], selectbackground="#374151")
+    out.tag_configure("hint", foreground="#9CA3AF")
+    out.pack(fill="both", expand=True)
+    label(apps_in, "Bridge: " + (bridge or "not installed - run install.ps1 (README)"), F["small"], P["muted"],
+          wraplength=wrap).pack(fill="x", pady=(8, 0))
+
+    def write_out(text, clear=False, tag=None):
         out.configure(state="normal")
         if clear:
             out.delete("1.0", "end")
-        out.insert("end", text)
+        out.insert("end", text, tag or ())
         out.see("end")
         out.configure(state="disabled")
 
     def run_connect(mode):
         if state["busy"]:
             return
-        cmd = connect_command(state["host"], mode)
+        cmd = connect_command(host, mode)
         if cmd is None:
-            write_out("The bridge of T3Lab {} MCP is not installed: run its install.ps1 first (README).\n".format(state["host"]), True)
+            write_out("The bridge of T3Lab {} MCP is not installed: run its install.ps1 first (README).\n".format(host), True)
             return
         state["busy"] = True
-        write_out({"connect": "Connecting", "check": "Checking", "remove": "Removing"}[mode] + " every AI app found...\n", True)
+        for b in connect_buttons:
+            b.enabled(False)
+        write_out({"connect": "Connecting", "check": "Checking", "remove": "Removing"}[mode] + " every AI app found...\n", True, "hint")
 
         def work():
             try:
@@ -285,114 +397,137 @@ def run(host):
                     text += "\nDone. Restart each AI app to load the server."
             except (OSError, subprocess.SubprocessError) as ex:
                 text = "Could not run the bridge: {}".format(ex)
-            root.after(0, lambda: (write_out(text), state.update(busy=False)))
+
+            def done():
+                write_out(text)
+                state["busy"] = False
+                for b in connect_buttons:
+                    b.enabled(True)
+            root.after(0, done)
         threading.Thread(target=work, daemon=True).start()
 
-    ttk.Button(row, text="Connect all AI apps", style="Accent.TButton", command=lambda: run_connect("connect")).pack(side="left")
-    ttk.Button(row, text="Check", command=lambda: run_connect("check")).pack(side="left", padx=(6, 0))
-    ttk.Button(row, text="Remove", command=lambda: run_connect("remove")).pack(side="left", padx=(6, 0))
+    connect_buttons = [button(actions, "Connect all AI apps", lambda: run_connect("connect"), "primary"),
+                       button(actions, "Check", lambda: run_connect("check")),
+                       button(actions, "Remove", lambda: run_connect("remove"), "danger")]
+    connect_buttons[0].pack(side="left")
+    connect_buttons[1].pack(side="left", padx=(8, 0))
+    connect_buttons[2].pack(side="right")
+    write_out("Results show here.", True, "hint")
 
-    def copy_snippet():
-        root.clipboard_clear()
-        root.clipboard_append(snippet.get("1.0", "end").strip())
-        copy_btn.configure(text="Copied")
-        root.after(1500, lambda: copy_btn.configure(text="Copy"))
+    # -- Settings
+    page = pages["settings"]
+    values = load(host)
+    tier_var = tk.StringVar(value=values["tier"])
+    deny_var = tk.StringVar(value=", ".join(values["deny"]))
+    wait_var = tk.StringVar(value=str(values["queue_wait_s"]))
+    audit_var = tk.BooleanVar(value=values["audit"])
+    pause_var = tk.BooleanVar(value=values.get("paused", False))
+    start_var = tk.BooleanVar(value=values.get("autostart", True))
 
-    snippet.pack(side="bottom", fill="x", pady=(4, 0))
-    other = ttk.Frame(connect_tab)
-    other.pack(side="bottom", fill="x", pady=(10, 0))
-    ttk.Label(other, text="Other AI apps: add this to their MCP config", style="Muted.TLabel").pack(side="left")
-    copy_btn = ttk.Button(other, text="Copy", command=copy_snippet)
-    copy_btn.pack(side="right")
-    out.pack(fill="both", expand=True)
+    access, access_in, _ = card(page, "What AI apps may do")
+    access.pack(fill="x")
+    options = {}
+    for t in TIERS:
+        title, sub = TIER_TEXT[t].format(code=h["code"]).split(": ", 1)
+        box = tk.Frame(access_in, bg=P["bg"], highlightthickness=1, cursor="hand2")
+        box.pack(fill="x", pady=(8, 0))
+        dot = tk.Canvas(box, width=18, height=18, bg=P["bg"], highlightthickness=0)
+        dot.pack(side="left", anchor="n", padx=(12, 10), pady=(10, 0))
+        words = tk.Frame(box, bg=P["bg"])
+        words.pack(side="left", fill="x", expand=True, pady=7)
+        parts = [box, dot, words, label(words, title, F["head"]), label(words, sub[:1].upper() + sub[1:], F["small"], P["muted"])]
+        parts[3].pack(fill="x")
+        parts[4].pack(fill="x")
+        for w in parts:
+            w.bind("<Button-1>", lambda e, t=t: tier_var.set(t))
+        options[t] = parts
 
-    # Settings
-    tier_var = tk.StringVar()
-    deny_var = tk.StringVar()
-    wait_var = tk.StringVar()
-    audit_var = tk.BooleanVar()
-    pause_var = tk.BooleanVar()
-    start_var = tk.BooleanVar()
-    ttk.Label(settings_tab, text="What AI apps may do", style="Head.TLabel").pack(anchor="w")
-    tier_buttons = {t: ttk.Radiobutton(settings_tab, variable=tier_var, value=t) for t in TIERS}
-    for b in tier_buttons.values():
-        b.pack(anchor="w", pady=1)
-    pause_box = ttk.Checkbutton(settings_tab, variable=pause_var)
-    start_box = ttk.Checkbutton(settings_tab, variable=start_var)
-    separator = ttk.Separator(settings_tab)
-    separator.pack(fill="x", pady=8)
-    grid = ttk.Frame(settings_tab)
-    grid.pack(fill="x")
-    ttk.Label(grid, text="Blocked tools").grid(row=0, column=0, sticky="w", pady=2)
-    ttk.Entry(grid, textvariable=deny_var).grid(row=0, column=1, sticky="we", padx=(8, 0))
-    ttk.Label(grid, text="tool names, comma between them", style="Muted.TLabel").grid(row=1, column=1, sticky="w", padx=(8, 0))
-    ttk.Label(grid, text="Longest wait for a turn (s)").grid(row=2, column=0, sticky="w", pady=(6, 2))
-    ttk.Spinbox(grid, from_=WAIT_MIN, to=WAIT_MAX, increment=5, textvariable=wait_var, width=8).grid(row=2, column=1, sticky="w",
-                                                                                                      padx=(8, 0), pady=(6, 2))
-    ttk.Checkbutton(grid, text="Keep an audit log of every call", variable=audit_var).grid(row=3, column=0, columnspan=2, sticky="w",
-                                                                                         pady=(6, 0))
-    grid.columnconfigure(1, weight=1)
-    note = ttk.Label(settings_tab, style="Muted.TLabel", wraplength=440, justify="left")
-    note.pack(fill="x", pady=(10, 0))
-    save_row = ttk.Frame(settings_tab)
-    save_row.pack(side="bottom", fill="x")
+    def paint_tiers(*_):
+        for t, (box, dot, words, title, sub) in options.items():
+            on = tier_var.get() == t
+            bg = P["accent_soft"] if on else P["bg"]
+            box.configure(bg=bg, highlightbackground=P["accent"] if on else P["line"], highlightcolor=P["accent"] if on else P["line"])
+            for w in (dot, words, title, sub):
+                w.configure(bg=bg)
+            dot.delete("all")
+            dot.create_oval(2, 2, 16, 16, outline=P["accent"] if on else P["line2"], width=2, fill="#FFFFFF")
+            if on:
+                dot.create_oval(6, 6, 12, 12, fill=P["accent"], outline=P["accent"])
+    tier_var.trace_add("write", paint_tiers)
+    paint_tiers()
 
-    foot = ttk.Frame(root, padding=(12, 6, 12, 10))
-    foot.pack(fill="x")
-    ttk.Label(foot, text="© Copyright by T3Lab", style="Muted.TLabel").pack(side="left")
-    status = ttk.Label(foot, style="Muted.TLabel")
-    status.pack(side="left", padx=(12, 0))
-
-    def show(host_now):
-        state["host"] = host_now
-        h = HOSTS[host_now]
-        values = load(host_now)
-        bridge = bridge_path(host_now)
-        where.configure(text="Adds the server '{}' to Claude Desktop, Claude Code, Codex, Cursor, VS Code, Gemini CLI, Windsurf and "
-                             "Antigravity, whichever are on this PC (their config files are backed up first).\nBridge: {}".format(
-                                 h["server"], bridge or "not installed - run install.ps1 (README)"))
-        snippet.configure(state="normal")
-        snippet.delete("1.0", "end")
-        snippet.insert("1.0", config_snippet(host_now))
-        snippet.configure(state="disabled")
-        write_out("", True)
-        for t, b in tier_buttons.items():
-            b.configure(text=TIER_TEXT[t].format(code=h["code"]))
-        tier_var.set(values["tier"])
-        deny_var.set(", ".join(values["deny"]))
-        wait_var.set(str(values["queue_wait_s"]))
-        audit_var.set(values["audit"])
-        pause_box.pack_forget()
-        start_box.pack_forget()
-        if h["pause"]:
-            pause_var.set(values["paused"])
-            pause_box.configure(text="Pause AI changes in {} (reading still works)".format(host_now))
-            pause_box.pack(anchor="w", pady=(8, 0), before=separator)
-        if h["autostart"]:
-            start_var.set(values["autostart"])
-            start_box.configure(text="Start the MCP server with {}".format(host_now))
-            start_box.pack(anchor="w", pady=(2 if h["pause"] else 8, 0), before=separator)
-        note.configure(text="Saved for every AI app that uses T3Lab {} MCP; each one applies it from its next call. An app whose "
-                            "own config sets --tier or --deny keeps that.{}".format(
-                                host_now, "" if h["pause"] else " Pause AI changes from the Agent Cursors bar in " + host_now + "."))
-        status.configure(text="")
+    limits, limits_in, _ = card(page, "Limits")
+    limits.pack(fill="x", pady=(12, 0))
+    r = row(limits_in, "Blocked tools", "Tool names, comma between them", first=True)
+    field(r, deny_var, 26).pack(side="right", ipady=4)
+    r = row(limits_in, "Longest wait for a turn", "Seconds, {} to {}".format(WAIT_MIN, WAIT_MAX))
+    label(r, "s", F["small"], P["muted"]).pack(side="right", padx=(6, 0))
+    tk.Spinbox(r, from_=WAIT_MIN, to=WAIT_MAX, increment=5, textvariable=wait_var, width=5, font=F["body"], relief="flat",
+               bg=P["bg"], fg=P["text"], buttonbackground=P["card"], highlightthickness=1, highlightbackground=P["line2"],
+               highlightcolor=P["accent"], justify="right").pack(side="right", ipady=3)
+    switch(row(limits_in, "Audit log", "Keep a log of every call"), audit_var).pack(side="right")
+    if h["pause"]:
+        switch(row(limits_in, "Pause AI changes", "Reading still works"), pause_var).pack(side="right")
+    if h["autostart"]:
+        switch(row(limits_in, "Start with {}".format(host), "Start the MCP server when {} opens".format(host)),
+               start_var).pack(side="right")
+    label(page, "Each AI app applies these from its next call. An app whose own config sets --tier or --deny keeps that.{}".format(
+        "" if h["pause"] else " Pause AI changes from the Agent Cursors bar in {}.".format(host)), F["small"], P["muted"],
+        wraplength=wrap).pack(fill="x", pady=(10, 0))
 
     def save_now():
-        h = HOSTS[state["host"]]
         changes = {"tier": tier_var.get(), "deny": deny_var.get(), "queue_wait_s": wait_var.get(), "audit": audit_var.get()}
         if h["pause"]:
             changes["paused"] = pause_var.get()
         if h["autostart"]:
             changes["autostart"] = start_var.get()
         try:
-            save(state["host"], changes)
+            save(host, changes)
         except (ValueError, OSError) as ex:
-            status.configure(text=str(ex), foreground=P["bad"])
+            status.configure(text=str(ex), fg=P["bad"])
             return
-        status.configure(text="Saved", foreground=P["ok"])
+        status.configure(text="✓  Saved", fg=P["ok"])
+        root.after(3000, lambda: status.cget("fg") == P["ok"] and status.configure(text=""))
+    save_btn = button(foot, "Save", save_now, "primary")
 
-    ttk.Button(save_row, text="Save", style="Accent.TButton", command=save_now).pack(side="right")
-    show(host)
+    # -- tabs
+    tabs = {}
+
+    def select(name):
+        state["tab"] = name
+        for key, (text, line) in tabs.items():
+            on = key == name
+            text.configure(fg=P["text"] if on else P["muted"])
+            line.configure(bg=P["accent"] if on else P["bg"])
+            pages[key].pack_forget()
+        pages[name].pack(fill="both", expand=True)
+        save_btn.pack_forget()
+        if name == "settings":
+            save_btn.pack(side="right")
+        status.configure(text="")
+
+    for key, text in (("connect", "Connect"), ("settings", "Settings")):
+        t = tk.Frame(tabbar, bg=P["bg"], cursor="hand2")
+        t.pack(side="left", padx=(0, 4))
+        word = tk.Label(t, text=text, font=F["head"], bg=P["bg"], padx=8, pady=6, cursor="hand2")
+        word.pack()
+        line = tk.Frame(t, height=2, bg=P["bg"])
+        line.pack(fill="x")
+        for w in (t, word):
+            w.bind("<Button-1>", lambda e, k=key: select(k))
+        tabs[key] = (word, line)
+
+    # one size for both pages, so a tab switch does not resize the window
+    width = int(580 * px)
+    height = 0
+    for key in pages:
+        select(key)
+        root.update_idletasks()
+        height = max(height, root.winfo_reqheight())
+    root.geometry("{}x{}".format(width, height))
+    root.minsize(int(520 * px), height)
+    select(tab if tab in pages else "connect")
+    root.bind("<Control-s>", lambda e: state["tab"] == "settings" and save_now())
     root.mainloop()
 
 
@@ -426,7 +561,7 @@ def main(argv=None):
         print(json.dumps({"error_code": "bad_arguments", "message": str(ex), "nothing_ran": True}, ensure_ascii=False))
         return 2
     try:
-        run(host)
+        run(host, next((a.split("=", 1)[1] for a in argv if a.startswith("--tab=")), "connect"))
     except ImportError:   # the embeddable Python has no tkinter: the file in Notepad, the CLI for the rest
         path = settings_file(host)
         if not os.path.exists(path):
