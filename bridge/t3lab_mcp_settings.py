@@ -211,6 +211,46 @@ def connect_command(host, mode, appdata=None):
 LIGHT = dict(bg="#FFFFFF", canvas="#F7F7F8", card="#F9FAFB", line="#E5E7EB", line2="#D1D5DB", text="#111827", muted="#6B7280",
              accent="#EA680C", accent_dark="#C2410C", accent_soft="#FFF7ED", accent_off="#F5B48A", ok="#16A34A", ok_text="#166534",
              ok_soft="#DCFCE7", bad="#DC2626", bad_text="#991B1B", bad_soft="#FEE2E2", console="#1F2937", console_text="#E5E7EB")
+# T3Lab logo (t3lab-revit-api lib/GUI/T3Lab_logo.png), PNG base64 by height in px: 100 / 125 / 150 % screens
+LOGO = {
+    32: (
+        "iVBORw0KGgoAAAANSUhEUgAAACcAAAAgCAYAAACRpmGNAAACsElEQVR42s2YvWsUURTFf/OhyRrMBvEDRIiVhYUgEoMKKSRgGjWKiBZWSaX/hNYWNiISxEpE"
+        "Wy1TCNooFmolYqeCYiwWdd2w2ZmxOQ8uw+wwszML8+Ays/DmzrnnvnvunfWADWCK5qwYCIBLAP+ApGH2CZj0hbQpa6DrA2AT4G9D2IplPeAAgN8g1iLAA54B"
+        "34AgFJWDER36JvKyKxAY6wvgnt3UhJQOlNIPAukBhMBDYKIEU54qvA8cAX7onBRdnsCcAfYZ1j3grkCGFbLJHuA28HHEczsF/DKsJcBXoCWQns19OMQCYLtx"
+        "ekhnYlMOO8Au7d2W48f5mlAwt/T8liwBbuodYZkUAMwCd4DfqXPyE2in9ub58sTOl9RZ6zr5KJoJd75uiKHERBvpfqMEOMfIVQPMsfbIZLFwqQM8l4OeokzM"
+        "tQw4X6l/recHCrIPzOv5gAxtyVt/BCQsACAPWAzsBo4aP74E963eEZUF51cAlZ40vgPrqZY1C5wclbm6lgtwzRRHLAyrWV3GHxMIP8MckHVVq21fy9LOyGZp"
+        "HODshJFlPbGHqdo2cDldseEY0rZTwpxknFXH4BvJSGjmyRUJfFRGSp4YfUtypMQF+lTy4PpvlvWMVibm/oR9d51pHYixJelZS9csm0y927G3Os6COA1Mm2ae"
+        "Z1lZWgZmXGHUDe5CagTKs/R5jcT8OQfYr7EQpoHFLDEtuVZcqusA53wsAHt1fkbpKIFYPwUcrgucA3LeVHKVj5wAuFZXQfQ1kC6Z7lA1C1eAHVXBBRoUj2tY"
+        "jGsAFwMHgbN+gXRFQ1JlBfliSq/qaIHXi0T5ykTkZGJL4N/p92KFQhj2LbxQZLpoAS8zRLQDHNPex6m2Vod9LlqJbeC+vlE7GnvmzJ79wAtNzV311VGsq/9u"
+        "3gNz/wE6fVRUlHGqlgAAAABJRU5ErkJggg=="
+    ),
+    40: (
+        "iVBORw0KGgoAAAANSUhEUgAAADAAAAAoCAYAAAC4h3lxAAADP0lEQVR42tWZz4tNYRjHP+fc42c0MhZDyiywoITSJCU/MxQzJESUkbKxpOQPsGIrDRILC1ZK"
+        "s5PM1KQsRJGlBY2mhKExc8+512KeR4+3c+/ce+55x5y33t7Ovec+5/k+7/d9nu95bgB8BhYDVSCgOCMBdgCMifNFmRVZh4AglA+QD4sSeYCb6vN3B1kRov9F"
+        "aE9IsYZG/7FQPyoagJLsQr/SPixY9ANgEHgt7EkiIJbZahoNZFZyinQtX27JGgKVoCDZpyIOjwBrgJ8CsBoB14D5GXegJFv7A1gGrJPtbWXEwClghfFJAfSL"
+        "88qc3MZO4AVwPwdbbcA3cdrOMaDD0AcESdRkxKvApESmF7gCbJHvR8VeyaS8RkcElIGrAiI2kY4kdY5ktP33kOrYCzwzBea3GH1kgGZJAIuAT2IzMWtFghRk"
+        "sP2P89uBAeN4IrMs11kBKAvOiJ3YWYdc6jQz9EfXHcdjc90qAH3GS4m2C+CEAzST8UExNpGiUVoBoPduS6FOFfgILDA0S3WukfErY3Qbped5I9gw611g3CSQ"
+        "zAB8y443NaK8qp7cnw1aSFPiAymIGmnd6eOS/5M0f2cDAHV2FHjiCLcYWAgcq+XvbFOjdxy/lE5nVX3+LwAlU/XTZgDMAYaBD6o0jf7fCHQ51JpRAImR7bVm"
+        "WVL0DScL6XquXgX0PfYD7dMoXlWdbbJGTto+DFwGvqqU9g1AadABPG3hZSmQHVwKHAFuC6jYN4VCefhuuZ5okEr1lGafQyuvAFRm9BgqTHeYoxqVXmtDF7DB"
+        "vOB4A6Db3gbsakUGO4kglMKGbwAlI7/bTWFqlZIAJ4F5atN3Gu0xVMorKXQCezRQvgCURQLvk8jn9RxtLfZpYHwBqMiBW2kPXI79om7pWiQ+KXTITXk5JQcV"
+        "eEd9HuK5wAFPqVqTwWkgDD1ln03AWuGpj2dUgc3A1jDDAapXuJQuB00t8NlqvNAIAL3nPbWbtyrS3sp1d0ovycdO9zZTQNabXYhNxGPT3OqUe9+ltF7y/qcm"
+        "aaa+hKZzkObUuCnxAJeYmb+c7jWqT/RN6JW8NS0Hlkir5bkAGzB5elgK2WrTN5rMaU4w1aF+CFz8A1XFlYWHW/d2AAAAAElFTkSuQmCC"
+    ),
+    48: (
+        "iVBORw0KGgoAAAANSUhEUgAAADoAAAAwCAYAAABAIGlOAAAD5klEQVR42t2ZO2gUURSGv7k7SQyKaGwUVIIWKoLY+EAFUeMLn4WCL6JRtLYSbAQrG219RsRn"
+        "o4KFaCMoKiqKjXZWCUZQUGIgKEl2Ziw8Rw7DZM1uZmaTuXCZ3WR27v3v+e9//nPHA7qBKUAEeBSnKZ6fwDJfQE6meE2BPgS++kBZ/li0iIZACTgP4As4BVgU"
+        "oIGA/AC8BjxHsdtljawr6N4sAf3APaVxEYEGcr0PfBPQhQTqJKrn438sWjQd8A54K58DVd2ySTFpqq6qeZgBIH8EIqSBDHUyUYFECKAXmCuO6B8+HzgOTEhp"
+        "sJJQpQ+YASwHnqUUVZ30ROAE0JRAWx+4JCCVrZm2bcAb4EkGz94iC2cdXSi9XxbYS9IffxS9CWiQ5zQA7cBHM4EXcl/jKMfRZzQA7+XZFuiQXK8bZqVGUStc"
+        "uySCOvCAUOl5SuquE18hzw/MWPo9BJbKvEpp02gr8NIMWJZBdbXTBnonFkEdM5R5pJYylfsbgKcJAKMYrdIAqr+dDfwy+zE+1p4Rpp4R565TMcrEaZQ2UB33"
+        "dEI0dexuoDlWiTFaZ9Rq9qHL2F15AqYZOJwwZ01bV4HfQvEoLaADWW34YfZmBOwDZhqLZ6uUXqDzfy7M1bjKebdJMfdjj0r6gO+GzqkBrUfJdUsA+QaMGvZW"
+        "Uf+KLBvrQJWeP4AHMfC2HTEOaVwCta0zYc5ae64D5ghQN16BBkLLV2IvnYmcqnKT2E/GM1BV3xC4FksrFsMB8cPBWANaqsLQe3K9K/kyLkqh1KBtw5l6V2dK"
+        "lkfYh+TaA9xMECW1hEeHSzF+HQBqBDqA1ZUEJOF3gUQuHiStpjYCs4DPsb1ck+e8mOA5q/G6SsOuCr+vpet8TiYF0dVhX0bAYln5oSroWzYlWSW9OSggg3oC"
+        "9cxRizPRraa7/2yJebIlIitKrg4C5AnQLHyzRntvPVVXXcwCYFF8xVPcGgA7+fveVxc2d6B6ilcaLrGnVL9OE7D/wOcJVGm1Padyr8OO63IUoVBKqiUZbxtV"
+        "9pXAQnJ+P6oJfZMY8HLGEdU33gd1oV2OtI2AHTnR1hn1bQaCvICWgenAqpzUXu3iTGB93nu0Tc5+gpzOndQaHgKivIBGIvcVD7Ay0oUNQKurcdLV3jsVWEN+"
+        "x6Q2p04EOmoB2lUFbXrk+1qgJUfaxt1YezVANeE/MJ+jCkA9OREAmG+UN+8iwpP8XZOXPGdqQH1lF8rnQfnfIyN2uj8Hzb1Zd1sXf6llhZwAvlKhCH4splrv"
+        "b+TvK/6oTn2/VyMdlJ67gWNSjfjAJ+AGcCHh3hbgLLBZkniWxiEykTwD3P4D7BePBdinhesAAAAASUVORK5CYII="
+    ),
+}
 AI_APPS = "Claude Desktop, Claude Code, Codex, Cursor, VS Code, Gemini CLI, Windsurf and Antigravity"
 
 
@@ -307,12 +347,16 @@ def run(host, tab="connect"):
     header.pack(fill="x")
     head = tk.Frame(header, bg=P["bg"])
     head.pack(fill="x", padx=20, pady=(16, 10))
-    logo = tk.Canvas(head, width=34, height=34, bg=P["bg"], highlightthickness=0)
-    logo.create_rectangle(0, 0, 34, 34, fill=P["accent"], outline=P["accent"])
-    logo.create_text(17, 17, text="T3", fill="#FFFFFF", font=(ui, 11, "bold"))
-    logo.pack(side="left")
+    size = min(LOGO, key=lambda s: abs(s - 32 * px))
+    try:
+        mark = tk.PhotoImage(data="".join(LOGO[size]))
+        root.iconphoto(True, tk.PhotoImage(data="".join(LOGO[32])))
+        tk.Label(head, image=mark, bg=P["bg"]).pack(side="left")
+        root._t3_logo = mark            # keep a reference: Tk drops an image Python no longer holds
+    except tk.TclError:                 # a Tk without PNG (before 8.6): the name alone
+        pass
     names = tk.Frame(head, bg=P["bg"])
-    names.pack(side="left", padx=(12, 0))
+    names.pack(side="left", padx=(14, 0))
     label(names, "T3Lab {} MCP".format(host), F["title"]).pack(fill="x")
     label(names, "Settings for every AI app that uses it", F["small"], P["muted"]).pack(fill="x")
     pill_ok = bridge is not None
