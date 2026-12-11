@@ -21,7 +21,7 @@ AI app ──stdio MCP──> bridge.py (%APPDATA%\T3LabTekla) ──TCP 127.0.0
 | Units | mm, degrees; objects by Tekla id |
 | Tools | 27 (23 in the Tekla agent, 4 in the bridge) |
 
-Part of the T3Lab MCP family. All five share one bridge design, MCP Settings, the T3Lab Agent Bar and version 1.0.0:
+Part of the T3Lab MCP family. All five share one bridge design, MCP Settings, the T3Lab Agent Bar and version 1.1.0:
 
 | App | Repository | How it reaches the app |
 |---|---|---|
@@ -256,6 +256,7 @@ agent (`tests/mock_tekla.py`), not inside Tekla.
 
 | Version | Changes |
 |---|---|
+| 1.1.0 | Default tier `trusted`: `run_macro` now needs tier `experimental` (a tier already saved in MCP Settings is kept). Review before apply (`dry_run` / `preview_token`), wire token, commit on error. Release workflow: a push to `main` no longer replaces the files of a version that is already published (run the workflow by hand for that). |
 | 1.0.0 | First release, version 1.0.0 for every T3Lab MCP (Revit, CAD, SketchUp, Archicad, Tekla): Tekla Open API agent (Tekla Structures 2023–2026) with 23 tools, stdio bridge + CLI, fair queue (`tekla_busy`), Pause on the T3Lab Agent Bar, MCP Settings. |
 
 ## License

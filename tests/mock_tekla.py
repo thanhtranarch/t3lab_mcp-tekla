@@ -192,7 +192,7 @@ def call(params):
     try:
         HOLDER.update(agent=label(params.get("client")), tool=name)
         if name == "get_status":
-            return text({"tekla": "2025.0", "model": "Hall", "model_path": "C:/TeklaStructuresModels/Hall", "agent": "1.0.0",
+            return text({"tekla": "2025.0", "model": "Hall", "model_path": "C:/TeklaStructuresModels/Hall", "agent": "1.1.0",
                          "writes": MODEL["writes"], "udas": {str(k): v["udas"] for k, v in MODEL["objects"].items()}})
         if name == "fail":
             return text("mock failure", True)
@@ -222,10 +222,10 @@ def serve(conn):
                 result = {"app": "T3LabTekla", "version": "1.0.0", "pid": os.getpid(), "port": PORT, "tekla": "2025.0",
                           "model": "Hall", "connected": True}
             elif method == "health" and not authorized:
-                result = {"app": "T3LabTekla", "version": "1.0.0", "pid": os.getpid(), "port": PORT, "protocol": 1,
+                result = {"app": "T3LabTekla", "version": "1.1.0", "pid": os.getpid(), "port": PORT, "protocol": 1,
                           "auth_required": True, "authorized": False}
             elif method == "health":
-                result = {"app": "T3LabTekla", "version": "1.0.0", "pid": os.getpid(), "port": PORT, "protocol": 1, "auth_required": True,
+                result = {"app": "T3LabTekla", "version": "1.1.0", "pid": os.getpid(), "port": PORT, "protocol": 1, "auth_required": True,
                           "authorized": True, "tekla": "2025.0", "model": "Hall", "connected": True, "capabilities": ["dry_run"],
                           "preview": {"token_ttl_s": 900, "fidelity": "computed", "tools": sorted(PREVIEW)}}
             elif not authorized:
