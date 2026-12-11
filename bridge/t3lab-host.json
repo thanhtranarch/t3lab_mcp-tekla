@@ -1,0 +1,28 @@
+{
+  "schema": 1,
+  "id": "tekla",
+  "app": "Tekla",
+  "version": "1.0.0",
+  "transport": "wire",
+  "wire": {
+    "protocol": 1,
+    "healthApp": "T3LabTekla",
+    "hostVersionKey": "tekla",
+    "documentKey": "model",
+    "portMin": 48930,
+    "portMax": 48938,
+    "tokenFile": "auth_token"
+  },
+  "dataDir": "T3LabTekla",
+  "mcp": {
+    "serverName": "t3lab-tekla-mcp",
+    "agentEnv": "T3LABTEKLA_AGENT",
+    "laneEnv": "T3LABTEKLA_LANE",
+    "bridge": "bridge.py"
+  },
+  "documentArg": null,
+  "instanceArg": "tekla_port",
+  "executeTools": [
+    "run_macro"
+  ]
+}
