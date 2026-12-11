@@ -79,6 +79,10 @@ if d.get("transport") == "wire":
           "wire ports = PORT_MIN/PORT_MAX ({}-{})".format(c.get("PORT_MIN"), c.get("PORT_MAX")))
     check('info.get("app") != "{}"'.format(wire.get("healthApp")) in source, "wire.healthApp is what the bridge checks in health")
     check(wire.get("protocol") in (0, 1), "wire.protocol is 0 or 1")
+    # Protocol 1 = the bridge sends the auth token; whichever change adds auth also moves this field.
+    sends_auth = re.search(r"^def auth_token\(", source, re.M) is not None
+    check(wire.get("protocol") == (1 if sends_auth else 0),
+          "wire.protocol = {} (the bridge {} the auth token)".format(1 if sends_auth else 0, "sends" if sends_auth else "does not send"))
     check(wire.get("tokenFile") in (None, "auth_token"), "wire.tokenFile is auth_token (under dataDir) or null")
     doc = d.get("documentArg")
     check(doc is None or doc == c.get("DOC_PIN"), "documentArg is null or DOC_PIN ({})".format(c.get("DOC_PIN")))
