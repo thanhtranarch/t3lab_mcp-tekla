@@ -38,7 +38,7 @@ TIER_TEXT = {
     "trusted": "Change: create, edit, delete, export",
     "experimental": "Everything: also run code with {code}",
 }
-DEFAULTS = {"tier": "experimental", "deny": [], "queue_wait_s": 45, "audit": True}
+DEFAULTS = {"tier": "trusted", "deny": [], "queue_wait_s": 45, "audit": True}
 WAIT_MIN, WAIT_MAX = 5, 600
 
 
