@@ -15,7 +15,7 @@
     <RootNamespace>T3LabTekla.Agent</RootNamespace>
     <LangVersion>latest</LangVersion>
     <Nullable>disable</Nullable>
-    <Version>1.0.0</Version>
+    <Version>1.1.0</Version>
     <Company>T3Lab</Company>
     <Product>T3Lab Tekla MCP</Product>
     <Copyright>Copyright T3Lab</Copyright>

@@ -45,7 +45,7 @@ one app are two agents on the Agent Cursors bar.
 
 Options (flag or environment variable), for the MCP client config:
     --agent=<name>    T3LABTEKLA_AGENT         name on the Agent Cursors bar (default: the app's clientInfo)
-    --tier=<tier>     T3LABTEKLA_TIER     read | trusted | experimental (default; run_macro)
+    --tier=<tier>     T3LABTEKLA_TIER     read | trusted (default) | experimental (+ run_macro)
     --deny=a,b        T3LABTEKLA_DENY          tools this client may not call
     --lane=<lane>     T3LABTEKLA_LANE          person (default) | task | auto: queue order, never permissions
     --queue-wait=<s>  T3LABTEKLA_QUEUE_WAIT_S  longest wait for a turn in Tekla (default 45, under clients' ~60 s)
@@ -71,7 +71,7 @@ import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
 
-BRIDGE_VERSION = "1.0.0"      # = Entry.Version in src/T3LabTekla.Agent; one version for every T3Lab MCP (1.0.0)
+BRIDGE_VERSION = "1.1.0"      # = Entry.Version in src/T3LabTekla.Agent; one version for every T3Lab MCP (1.1.0)
 HOST = "Tekla"              # the app name on the T3Lab Agent Bar
 SERVER_NAME = "t3lab-tekla-mcp"
 
@@ -222,7 +222,7 @@ OPTIONS_STAMP = [object()]                  # settings.json as last read
 def load_options():
     """Tier, blocked tools, audit and queue wait: at start, and again after MCP Settings saved new ones."""
     global TIER, DENY, AUDIT, QUEUE_WAIT_S
-    tier = (option("tier", "T3LABTEKLA_TIER") or "experimental").strip().lower()
+    tier = (option("tier", "T3LABTEKLA_TIER") or "trusted").strip().lower()
     if tier not in TIERS:
         log("unknown --tier={!r}: using read".format(tier))
         tier = "read"

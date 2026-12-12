@@ -48,7 +48,7 @@ jobs:
           name: T3LabTekla
           path: dist/
       - name: GitHub Release
-        # A push to main publishes; same version = assets replaced.
+        # A push to main publishes a new version; a version already published is left as it is (Run workflow replaces its files).
         if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/main')
         env:
           GH_TOKEN: ${{ github.token }}
@@ -56,7 +56,11 @@ jobs:
           version=$(python3 -c "import re;print(re.search(r'BRIDGE_VERSION = \"([^\"]+)\"', open(\"bridge/t3lab_tekla_bridge.py\").read()).group(1))")
           tag="v$version"
           if gh release view "$tag" >/dev/null 2>&1; then
-            gh release upload "$tag" dist/T3LabTekla.zip scripts/install.ps1 --clobber
+            if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+              gh release upload "$tag" dist/T3LabTekla.zip scripts/install.ps1 --clobber
+            else
+              echo "::warning::$tag is already published, so this push left it as it is. Raise the version to publish a new release, or use Run workflow to replace its files."
+            fi
           else
             gh release create "$tag" dist/T3LabTekla.zip scripts/install.ps1 --target "$GITHUB_SHA" --title "T3LabTekla $version" --notes "Tekla Structures 2023-2026. Run install.ps1, or let T3Lab MCP Control (Connect) install it."
           fi

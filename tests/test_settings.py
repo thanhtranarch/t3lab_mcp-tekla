@@ -2,7 +2,7 @@
 
 1. settings set / show: saved in <data folder>/settings.json, wrong values refused (exit 2, nothing saved).
 2. A running bridge applies saved settings from its next call: tier=read hides and refuses changes (tier_denied before the
-   app), back to experimental shows them again, deny refuses a tool (tool_denied).
+   app), experimental shows them all, deny refuses a tool (tool_denied).
 3. A flag in the client's config wins over the saved settings.
 4. The config snippet names this app's server and bridge.
 Temporary APPDATA and unused ports: the real settings are not touched.
@@ -94,7 +94,7 @@ def main():
     print("host {}, write tool {}, read tool {}".format(HOST, trusted, reader))
 
     code, out = cli(env, "show")
-    check("settings show: the defaults", code == 0 and out.get("tier") == "experimental" and out.get("queue_wait_s") == 45 and
+    check("settings show: the defaults", code == 0 and out.get("tier") == "trusted" and out.get("queue_wait_s") == 45 and
           out.get("audit") is True and out.get("deny") == [], out)
     code, out = cli(env, "set", "tier=superuser")
     check("settings set: a wrong tier is refused, exit 2", code == 2 and out.get("error_code") == "bad_arguments", out)
@@ -104,7 +104,8 @@ def main():
 
     c = Client(env)
     try:
-        check("default tier: the write tool is listed", trusted in c.names())
+        names = c.names()
+        check("default tier (trusted): the write tool is listed, the code tool is not", trusted in names and not (EXPERIMENTAL & names), sorted(names)[:8])
         code, out = cli(env, "set", "tier=read", "deny=" + reader, "queue_wait_s=30", "audit=off")
         check("settings set: saved", code == 0 and out.get("tier") == "read" and out.get("deny") == [reader] and
               out.get("queue_wait_s") == 30 and out.get("audit") is False, out)

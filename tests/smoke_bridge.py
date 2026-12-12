@@ -78,7 +78,7 @@ def main():
 
     c = Client(env)
     r = c.init()
-    check("initialize: server name and version 1.0.0", r["result"]["serverInfo"] == {"name": "t3lab-tekla-mcp", "title": "T3Lab Tekla", "version": "1.0.0"},
+    check("initialize: server name and version 1.1.0", r["result"]["serverInfo"] == {"name": "t3lab-tekla-mcp", "title": "T3Lab Tekla", "version": "1.1.0"},
           r["result"]["serverInfo"])
     tools = c.request("tools/list")["result"]["tools"]
     check("down: tools/list from the snapshot", any(t["name"] == "create_beam" for t in tools), [t["name"] for t in tools][:5])
@@ -93,7 +93,7 @@ def main():
         c = Client(env)
         c.init("claude-ai")
         names = [t["name"] for t in c.request("tools/list")["result"]["tools"]]
-        check("live tools/list from the agent", "get_status" in names and "run_macro" in names and "list_tekla_instances" in names and "t3lab_narrate" in names, names)
+        check("live tools/list from the agent, default tier trusted: create_beam listed, run_macro hidden", "get_status" in names and "create_beam" in names and "run_macro" not in names and "list_tekla_instances" in names and "t3lab_narrate" in names, names)
         st = json.loads(text(c.call("get_status")))
         check("get_status runs on the mock model", st.get("model") == "Hall" and st.get("tekla") == "2025.0", st)
         res = c.call("fail")
