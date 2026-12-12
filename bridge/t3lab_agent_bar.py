@@ -13,6 +13,10 @@ bar reads them all:
 The in-app bars (Revit HUD, AutoCAD palette, SketchUp dialog) show the same rows with the same words and colours
 (T3Style); this one adds the apps with no bar of their own (Archicad, Tekla) and the view across apps.
 Settings opens MCP Settings (t3lab_mcp_settings.py next to this file) for the app the bar is filtered on, else this copy's app.
+Colours are T3 Lattice (T3Lab Harness tokens.css). The theme is the one MCP Settings saves (theme in settings.json): auto
+follows the app's own theme, which its add-in writes to <data folder>/host_theme while it runs, else Night; Dark / Light
+on the bar overrides it until the bar closes. Orange is an external AI app (Claude, ChatGPT, Cursor, ...), cyan is
+T3Lab Harness; a second agent at the same time gets another colour.
 Standard library only (tkinter), Python 3.8+.
 """
 
@@ -33,15 +37,18 @@ STALE_S = 15 * 60          # a start with no end after this long is shown as los
 POLL_MS = 1000
 ROW_H, FILE_H = 38, 30
 
-# T3Style (T3Style.cs / t3style.rb / t3lab-revit-api core/agent_cursors.py)
-LIGHT = dict(bg="#FFFFFF", card="#F3F4F6", line="#E5E7EB", text="#111827", text2="#374151", muted="#6B7280", faint="#9CA3AF",
-             accent="#EA680C", ok="#16A34A", bad="#DC2626", warn="#B45309", track="#D1D5DB")
-DARK = dict(bg="#1E2430", card="#273042", line="#334155", text="#F8FAFC", text2="#CBD5E1", muted="#94A3B8", faint="#64748B",
-            accent="#F27522", ok="#4ADE80", bad="#F87171", warn="#FBBF24", track="#475569")
-ACTIONS = {"create": "#16A34A", "modify": "#2563EB", "delete": "#DC2626", "view": "#7C3AED", "file": "#0891B2", "code": "#D97706",
-           "read": "#64748B"}
-SPARE = ("#E11D48", "#0EA5E9", "#22C55E", "#F59E0B", "#8B5CF6", "#14B8A6")
-HOST_COLORS = {"Revit": "#2563EB", "AutoCAD": "#DC2626", "SketchUp": "#D97706", "Archicad": "#0891B2", "Tekla": "#4F46E5"}
+# T3Style (T3Style.cs / t3style.rb), in T3 Lattice: Paper (light) and Night (dark). accent is the primary ink, not orange.
+PAPER = dict(bg="#FFFFFF", card="#F5F5F5", line="#EBEBEB", text="#0A0A0A", text2="#52525B", muted="#5F5F69", faint="#7A7A84",
+             accent="#0A0A0A", accent_fg="#FFFFFF", ok="#2E9A41", bad="#D93A2B", warn="#B08F00", warn_fg="#FFFFFF", track="#E3E3E3")
+NIGHT = dict(bg="#141416", card="#1B1B1E", line="#222226", text="#ECECEF", text2="#A1A1AA", muted="#8B8B95", faint="#6E6E78",
+             accent="#F4F4F5", accent_fg="#0A0A0A", ok="#5ACB6A", bad="#F0503F", warn="#EFD443", warn_fg="#0A0A0A", track="#2E2E33")
+LIGHT, DARK = PAPER, NIGHT       # the names before T3 Lattice
+SIGNAL = "#EA680C"               # the logo's signal orange: the dot before the title only
+ACTIONS = {"create": "#2E9A41", "modify": "#2563EB", "delete": "#D93A2B", "view": "#6E4FD6", "file": "#0B9DB8", "code": "#B08F00",
+           "read": "#7A7A84"}
+EXTERNAL, HARNESS, NEUTRAL = "#D2681A", "#0B9DB8", "#7A7A84"
+SPARE = ("#2563EB", "#6E4FD6", "#C42B7E", "#2E9A41", "#B08F00")     # never orange, red or cyan
+HOST_COLORS = {"Revit": "#2E9A41", "AutoCAD": "#D93A2B", "SketchUp": "#B08F00", "Archicad": "#2563EB", "Tekla": "#6E4FD6"}
 
 
 def stable_hash(s):
@@ -52,19 +59,67 @@ def stable_hash(s):
 
 
 def agent_style(name):
-    """Display name and colour of an AI app (T3Style.Agent)."""
+    """Display name and colour of an AI app (T3Style.Agent): orange for an external app, cyan for T3Lab Harness."""
     key = (name or "").strip() or "ai"
     low = key.lower()
-    rules = ((("claude-code", "claude code"), "Claude Code", "#B4532A"), (("claude",), "Claude", "#D97757"),
-             (("cursor",), "Cursor", "#7C3AED"), (("codex", "openai", "chatgpt"), "ChatGPT", "#10A37F"),
-             (("gemini", "antigravity"), "Gemini", "#4285F4"), (("copilot", "vscode", "visual studio"), "Copilot", "#0078D4"),
-             (("windsurf", "cascade"), "Windsurf", "#14B8A6"))
-    for words, label, color in rules:
+    if any(w in low for w in ("t3lab harness", "t3lab-harness", "t3lab_harness")):
+        return "T3Lab Harness", HARNESS
+    rules = ((("claude-code", "claude code"), "Claude Code"), (("claude",), "Claude"), (("cursor",), "Cursor"),
+             (("codex", "openai", "chatgpt"), "ChatGPT"), (("gemini", "antigravity"), "Gemini"),
+             (("copilot", "vscode", "visual studio"), "Copilot"), (("windsurf", "cascade"), "Windsurf"))
+    for words, label in rules:
         if any(w in low for w in words):
-            return label, color
+            return label, EXTERNAL
     if key == "ai":
-        return "AI", "#64748B"
-    return key[:16], SPARE[stable_hash(key) % len(SPARE)]
+        return "AI", NEUTRAL
+    return key[:16], EXTERNAL
+
+
+def distinct(wanted, name, used):
+    """T3Style.Distinct: the agent's own colour unless another agent has it, else the first free spare."""
+    if wanted not in used:
+        return wanted
+    start = (stable_hash(name) + 1) % len(SPARE)
+    for i in range(len(SPARE)):
+        c = SPARE[(start + i) % len(SPARE)]
+        if c not in used:
+            return c
+    return SPARE[start]
+
+
+def bar_theme(appdata=APPDATA, host=None):
+    """night or paper: the theme MCP Settings saved (newest settings.json of the apps, else auto); auto follows the theme the
+    add-in of the app (the filtered one, else the newest) wrote to host_theme, else night."""
+    def newest(name):
+        best = (0.0, None)
+        for h, folder in HOSTS:
+            if host and h != host and name == "host_theme":
+                continue
+            path = os.path.join(appdata, folder, name)
+            try:
+                best = max(best, (os.path.getmtime(path), path))
+            except OSError:
+                pass
+        return best[1]
+    choice = "auto"
+    path = newest("settings.json")
+    if path:
+        try:
+            with open(path, "r", encoding="utf-8") as f:
+                choice = str(json.load(f).get("theme", "auto")).lower()
+        except (OSError, ValueError, AttributeError):
+            choice = "auto"
+    if choice in ("night", "paper"):
+        return choice
+    path = newest("host_theme")
+    if path:
+        try:
+            with open(path, "r", encoding="utf-8") as f:
+                if f.read().strip().lower() == "light":
+                    return "paper"
+        except OSError:
+            pass
+    return "night"
 
 
 def ago(ts, now=None):
@@ -156,10 +211,16 @@ class Feed:
         now = now or time.time()
         steps = [self.calls[c] for c in reversed(self.order) if c in self.calls]
         steps = [s for s in steps if s["start"] >= self.cleared_at and (host is None or s["host"] == host)]
+        colors = {}                      # agent name -> colour, oldest first, so a colour does not jump when a new agent comes
+        for s in reversed(steps):
+            name, color = agent_style(s.get("agent"))
+            if name not in colors:
+                colors[name] = distinct(color, name, set(colors.values()))
         running, recent = [], []
         for s in steps:
             row = dict(s)
-            row["agent_name"], row["color"] = agent_style(s.get("agent"))
+            row["agent_name"] = agent_style(s.get("agent"))[0]
+            row["color"] = colors[row["agent_name"]]
             if s["end"] is None:
                 if now - s["start"] < STALE_S:
                     row["running_s"] = round(now - s["start"], 1)
@@ -184,8 +245,8 @@ class Feed:
             f["background"] = f["background"] and bool(s.get("background"))
             if s.get("kind") not in ("read", "view") and s.get("ok"):
                 f["changes"] += 1
-            name, color = agent_style(s.get("agent"))
-            f["agents"][name] = color
+            name = agent_style(s.get("agent"))[0]
+            f["agents"][name] = colors[name]
             f["last"] = max(f["last"], s["end"] or s["start"])
             f["running"] = f["running"] or (s["end"] is None and now - s["start"] < STALE_S)
         file_rows = sorted(files.values(), key=lambda f: -f["last"])[:FILES_MAX]
@@ -204,7 +265,7 @@ def run():
     from tkinter import font as tkfont
 
     feed = Feed()
-    state = {"host": None, "dark": False, "top": None, "scroll": {}}
+    state = {"host": None, "dark": bar_theme() == "night", "dark_set": False, "top": None, "scroll": {}, "polls": 0}
     root = tk.Tk()
     root.title("T3Lab Agent Bar")
     root.geometry("380x720")
@@ -219,7 +280,9 @@ def run():
 
     header = tk.Frame(root)
     header.pack(fill="x", padx=12, pady=(10, 4))
-    title = tk.Label(header, text="●  T3Lab Agent Bar", font=f_bold, anchor="w")
+    dot = tk.Label(header, text="●", font=f_bold, fg=SIGNAL)
+    dot.pack(side="left")
+    title = tk.Label(header, text=" T3Lab Agent Bar", font=f_bold, anchor="w")
     title.pack(side="left")
     summary = tk.Label(header, font=f_small, anchor="e")
     summary.pack(side="right")
@@ -287,6 +350,7 @@ def run():
 
     def toggle_dark():
         state["dark"] = not state["dark"]
+        state["dark_set"] = True         # the person chose: MCP Settings' theme no longer moves it until the bar closes
         render(force=True)
 
     pause_files = {h: os.path.join(APPDATA, folder, "paused") for h, folder in HOSTS if h in NO_BAR}
@@ -395,7 +459,7 @@ def run():
         v = feed.view(state["host"])
         sig = json.dumps([state["host"], state["dark"], [(r.get("start"), r.get("end"), r.get("running_s") is not None) for r in v["recent"][:3]],
                           len(v["recent"]), len(v["files"]), [r["start"] for r in v["running"]], int(time.time() / 10)])
-        for w in (root, header, title, summary, tabs, body, now_head, now_lbl, now_cnt, now_box, rec_head, rec_lbl, rec_cnt, rec_outer,
+        for w in (root, header, dot, title, summary, tabs, body, now_head, now_lbl, now_cnt, now_box, rec_head, rec_lbl, rec_cnt, rec_outer,
                   rec_canvas, rec_inner, fil_head, fil_lbl, fil_cnt, fil_outer, fil_canvas, fil_inner, foot, copy):
             w.configure(bg=p["bg"])
         for w in (now_lbl, rec_lbl, fil_lbl, now_cnt, rec_cnt, fil_cnt, summary):
@@ -408,7 +472,7 @@ def run():
         for host, pause_btn in pause_btns.items():
             paused = os.path.exists(pause_files[host])
             pause_btn.configure(text=("Resume " if paused else "Pause ") + host, bg=p["warn"] if paused else p["card"],
-                                fg="#FFFFFF" if paused else p["text"])
+                                fg=p["warn_fg"] if paused else p["text"])
             if host in v["hosts"] or paused:
                 pause_btn.pack(side="right", padx=(4, 0))
             else:
@@ -421,7 +485,7 @@ def run():
         for name in [None] + v["hosts"]:
             on = state["host"] == name
             b = tk.Label(tabs, text=name or "All", font=f_small, padx=8, pady=1, cursor="hand2",
-                         bg=p["accent"] if on else p["card"], fg="#FFFFFF" if on else p["text"])
+                         bg=p["accent"] if on else p["card"], fg=p["accent_fg"] if on else p["text"])
             b.pack(side="left", padx=(0, 4))
             b.bind("<Button-1>", lambda e, n=name: (state.update(host=n, top=None), state["scroll"].clear(), render(force=True)))
 
@@ -468,6 +532,9 @@ def run():
     def tick():
         try:
             feed.poll()
+            state["polls"] += 1
+            if not state["dark_set"] and state["polls"] % 5 == 0:     # MCP Settings or the app changed its theme
+                state["dark"] = bar_theme(host=state["host"]) == "night"
             render()
         except Exception as ex:  # the bar must never die on one bad line
             sys.stderr.write("agent bar: {!r}\n".format(ex))
@@ -482,7 +549,7 @@ def main():
         feed = Feed()
         feed.poll()
         host = next((a.split("=", 1)[1] for a in sys.argv if a.startswith("--host=")), None)
-        print(json.dumps(feed.view(host), ensure_ascii=False, indent=1))
+        print(json.dumps(dict(feed.view(host), theme=bar_theme(host=host)), ensure_ascii=False, indent=1))
         return 0
     run()
     return 0

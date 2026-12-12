@@ -110,6 +110,10 @@ A small window, the same file in all five T3Lab MCPs (`bridge/t3lab_mcp_settings
 
 Saved in `%APPDATA%\T3LabTekla\settings.json`. Every AI app that uses Tekla Structures applies it from its next call: no restart. A `--tier` / `--deny` flag or a `T3LABTEKLA_*` variable in one AI app's config still wins for that app. No MCP tool can change these settings, only you: the window, or `bridge.py settings set tier=read deny=a,b queue_wait_s=60 audit=off`. The embeddable Python has no tkinter: there the window opens `settings.json` in Notepad instead.
 
+**Theme** (Settings tab; the T3Lab Agent Bar uses it too): *Auto* follows the app's theme when its add-in reports one; the Tekla agent does not, so Auto draws Night; *Night* or *Paper* picks one (`bridge.py settings set theme=paper`). The colours are T3 Lattice, the design system of T3Lab Harness. On the cursors, orange marks an AI app from outside T3Lab and cyan marks T3Lab Harness; two agents at once never share a colour.
+
+**Windows on ARM**: the agent `T3LabTekla.exe` is built x64, as Tekla Structures is: Windows runs both under emulation. The bridge, MCP Settings and the Agent Bar run on the Python 3 you install, ARM64 included.
+
 ## Agent Cursors and the T3Lab Agent Bar
 
 Tekla has no bar of its own: **Agent Cursors for Tekla is the T3Lab Agent Bar** (`B bar`, `B cursors on`, or the
