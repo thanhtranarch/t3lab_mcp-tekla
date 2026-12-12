@@ -34,14 +34,15 @@ t3lab-revit-api (pyRevit, server `t3lab-revit`, cổng 48884–48894, `%APPDATA%
 
 | Thứ | File | Ghi chú |
 |---|---|---|
-| Bảng màu sáng / tối, màu action, màu agent, chữ | `T3Style.cs` (Revit, CAD — giống hệt nhau trừ namespace), `t3style.rb` (SketchUp), `LIGHT/DARK/ACTIONS` trong `t3lab_agent_bar.py` | Lấy từ `HUD_PALETTES`, `ACTIONS`, `AGENTS` của t3lab-revit-api |
+| Bảng màu sáng / tối, màu action, màu agent, chữ | `T3Style.cs` (Revit, CAD — giống hệt nhau trừ namespace), `t3style.rb` + `ui/agent_bar.html` (SketchUp), `PAPER/NIGHT/ACTIONS` trong `t3lab_agent_bar.py`, `PAPER/NIGHT` trong `t3lab_mcp_settings.py` | T3 Lattice của T3Lab Harness (`design/design-system/tokens.css`): sáng = Paper, tối = Night; nút chính mực đen / trắng, focus cyan. Action: create xanh lá, modify xanh dương, delete đỏ, view tím, file cyan, code vàng, read xám. Agent theo vai trò như harness: app AI bên ngoài cam `#D2681A` (data-5), T3Lab Harness cyan, không tên xám; agent thứ hai cùng lúc lấy màu dự phòng (xanh dương, tím, hồng, xanh lá, vàng), hai agent không bao giờ cùng màu (`T3Style.Distinct`). Cam thương hiệu `#EA680C` chỉ còn ở chấm tín hiệu của logo / tiêu đề thanh |
 | Số dòng | `FeedSize 30 · FeedShown 6 · FilesMax 30 · FilesShown 5 · AgentRows 3` | Agent Bar: `HISTORY_MAX 500`, `FILES_MAX 60`, `FEED_SHOWN 8` (cửa sổ tổng) |
 | Khung bridge | `bridge/t3lab_<host>_bridge.py` | `--agent --tier --deny --lane --queue-wait --audit` (mặc định lấy từ `settings.json` của MCP Settings, cờ / biến thắng); CLI `status tools help call cursors bar connect settings verify` (+ `reload` ở Revit / CAD) |
 | Khối activity | đoạn `# activity (T3Lab Agent Bar)` trong mỗi bridge | Giống hệt nhau; chỉ khác hằng `HOST` |
 | T3Lab Agent Bar | `bridge/t3lab_agent_bar.py` | Giống hệt nhau ở 5 repo |
 | MCP Settings | `bridge/t3lab_mcp_settings.py`, `tests/test_settings.py` | Giống hệt nhau ở 5 repo. Bản gọn MCP Control của T3Lab Lite: tab Connect (Connect all / Check / Remove / Copy config) + Settings (tier, deny, queue wait, audit, pause ở Archicad / Tekla, autostart ở Revit / AutoCAD). Mở từ ribbon **Settings** (Revit, AutoCAD `T3MCPSETTINGS`), menu Extensions › T3Lab MCP › MCP Settings (SketchUp), nút **Settings** của Agent Bar, `bridge.py settings`. Không có tool MCP: chỉ người dùng |
 | Mã lỗi | `{error_code, message, retryable, nothing_ran, hint}` | `<host>_busy`, `paused_by_user`, `tier_denied`, `tool_denied`, `<host>_not_running`, `timeout`, `bridge_error` (+ `tapir_missing` ở Archicad) |
-| Icon | T3 Space Line (32 grid, nét 2, một chi tiết cam `#EA680C`) | `T3Icons.cs` (Revit, CAD), `icons/*.svg` (SketchUp) |
+| Icon | T3 Space Line (32 grid, nét 2, một chi tiết cam `#EA680C` = tín hiệu logo) | `T3Icons.cs` (Revit, CAD), `icons/*.svg` (SketchUp) |
+| Theme | `theme` trong `settings.json` (`auto` / `night` / `paper`, mặc định `auto`) | `auto` theo theme của app: add-in ghi `dark` / `light` vào `<data folder>\host_theme` khi app chạy và xoá khi app đóng (Revit 2024+ qua UIThemeManager, Revit cũ = light; AutoCAD qua `COLORTHEME`, theo dõi khi đổi; SketchUp Windows = light). Không có app nào nói (Archicad, Tekla, SketchUp Mac, app chưa mở) → Night. MCP Settings và Agent Bar đọc cùng file; nút Dark / Light của Agent Bar ghi đè đến khi đóng thanh |
 
 ## 4. Thanh Agent Cursors trong app — bố cục chuẩn
 
@@ -98,7 +99,7 @@ Từ trên xuống (cùng thứ tự, cùng chữ ở Revit HUD, AutoCAD palette
 
 **Cửa sổ** (tkinter, stdlib): header `N agents · Working`; tab lọc **All · Revit · AutoCAD · SketchUp · Archicad · Tekla**; **NOW**
 (call đang chạy, giây đang đếm); **RECENT** (500 bước, 8 dòng hiện, cuộn, giữ vị trí); **FILES** (60 file, 5 dòng hiện,
-cuộn; vạch màu theo app, nhãn `background`, chấm agent; double-click mở thư mục); nút Dark / Light, Clear (chỉ ẩn, không xoá
+cuộn; vạch màu theo app, nhãn `background`, chấm agent; double-click mở thư mục); theme theo MCP Settings (mục Theme ở §3), nút Dark / Light ghi đè, Clear (chỉ ẩn, không xoá
 log), **Pause / Resume Archicad** và **Pause / Resume Tekla** (file `%APPDATA%\T3LabArchicad\paused`, `%APPDATA%\T3LabTekla\paused`; `NO_BAR`). Call có start mà 15 phút chưa end hiện `?` (lost).
 
 ## 6. Lộ trình

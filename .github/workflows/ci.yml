@@ -27,6 +27,20 @@ jobs:
           for v in 2023 2024 2025 2026; do
             dotnet build src/T3LabTekla.Agent/T3LabTekla.Agent.csproj -c Release -nologo -v q -p:TeklaVersion=$v -warnaserror
           done
+      - name: The agent exe is x64 (Windows on ARM runs it under emulation, like Tekla)
+        run: |
+          python3 - <<'PY'
+          import glob, struct, sys
+          exes = glob.glob("build/bin/*/Release/net48/T3LabTekla.exe")
+          bad = []
+          for exe in exes:
+              data = open(exe, "rb").read(4096)
+              machine = struct.unpack_from("<H", data, struct.unpack_from("<I", data, 0x3C)[0] + 4)[0]
+              print(exe, hex(machine))
+              if machine != 0x8664:
+                  bad.append(exe)
+          sys.exit(1 if bad or not exes else 0)
+          PY
       - name: Fair call queue (Conductor.cs, no Tekla needed)
         run: dotnet run --project tests/conductor_test -nologo
       - name: Review before apply and wire token (PreviewTokens.cs, Auth.cs, no Tekla needed)
@@ -97,3 +111,22 @@ jobs:
           Write-Host "agent without Tekla exits $($p.ExitCode)"
           if ($p.ExitCode -ne 2) { throw "expected exit 2 (no Tekla), got $($p.ExitCode)" }
           python -I "$env:APPDATA\T3LabTekla\bridge.py" --version
+
+  python-on-windows-arm:
+    # Windows on ARM (Windows 11 ARM64): the bridge, MCP Settings, the Agent Bar and the client registration on a native
+    # ARM64 Python. The add-in or agent stays x64 like Tekla (Windows runs both under emulation); no Tekla here to load it.
+    runs-on: windows-11-arm
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          architecture: arm64
+      - name: Python is ARM64
+        run: python -c "import platform, sys; print(sys.version, platform.machine()); sys.exit(platform.machine().upper() != 'ARM64')"
+      - name: Bridge smoke (mock Tekla)
+        run: python -I tests/smoke_bridge.py
+      - name: Register MCP
+        run: python -I tests/test_register.py
+      - name: MCP Settings, theme, Agent Bar colours
+        run: python -I tests/test_settings.py

@@ -2,17 +2,21 @@
 
     python -I t3lab_mcp_settings.py [--host=Revit] [--tab=settings] the window (or: python -I bridge.py settings)
     python -I t3lab_mcp_settings.py --host=Revit --dump          the settings as JSON
-    python -I t3lab_mcp_settings.py --host=Revit --set tier=read deny=a,b queue_wait_s=60 audit=off paused=on autostart=off
+    python -I t3lab_mcp_settings.py --host=Revit --set tier=read deny=a,b queue_wait_s=60 audit=off paused=on autostart=off theme=paper
 
 Same file in T3Lab Revit / CAD / SketchUp / Archicad / Tekla MCP (docs/agent-cursors-ui.md): a short version of T3Lab Lite's
 MCP Control, for one app: --host, else the app of the folder this file is in (%APPDATA%/T3LabCAD -> AutoCAD, a
 checkout -> its bridge). Two tabs:
     Connect    add the app to every AI app found (the bridge's connect = register_mcp.py), check, remove, or copy the config
-    Settings   what AI apps may do (tier), blocked tools, the longest wait for a turn, the audit log, pause, start with the app
+    Settings   what AI apps may do (tier), blocked tools, the longest wait for a turn, the audit log, pause, start with the app,
+               and the look of this window and the Agent Bar (theme)
 Saved in %APPDATA%/<data folder>/settings.json. Every bridge of that app reads it before its next call; a --flag or a
 T3LAB<APP>_* variable in one AI app's config still wins for that app. Pause and start-with-the-app are the files the app
 already reads: <data folder>/paused (Archicad, Tekla; the other apps pause from their Agent Cursors bar) and
 <data folder>/autostart.off (Revit, AutoCAD). No MCP tool changes these settings: they are the user's.
+Theme (T3 Lattice, the colours of T3Lab Harness): auto follows the app's own light / dark theme, which the add-in writes to
+<data folder>/host_theme while the app runs (Revit 2024+, AutoCAD; SketchUp on Windows is light); when no app says, Night.
+night / paper pick one by hand.
 Standard library only (tkinter for the window), Python 3.8+.
 """
 
@@ -38,7 +42,9 @@ TIER_TEXT = {
     "trusted": "Change: create, edit, delete, export",
     "experimental": "Everything: also run code with {code}",
 }
-DEFAULTS = {"tier": "trusted", "deny": [], "queue_wait_s": 45, "audit": True}
+DEFAULTS = {"tier": "trusted", "deny": [], "queue_wait_s": 45, "audit": True, "theme": "auto"}
+THEMES = ("auto", "night", "paper")
+KEYS = "tier, deny, queue_wait_s, audit, paused, autostart, theme"
 WAIT_MIN, WAIT_MAX = 5, 600
 
 
@@ -106,8 +112,12 @@ def clean(values):
                 raise ValueError("queue_wait_s: {} to {} seconds".format(WAIT_MIN, WAIT_MAX))
         elif key in ("audit", "paused", "autostart"):
             value = _bool(value)
+        elif key == "theme":
+            value = str(value).strip().lower()
+            if value not in THEMES:
+                raise ValueError("theme: auto, night or paper")
         else:
-            raise ValueError("unknown setting {!r}: tier, deny, queue_wait_s, audit, paused, autostart".format(key))
+            raise ValueError("unknown setting {!r}: {}".format(key, KEYS))
         out[key] = value
     return out
 
@@ -170,6 +180,23 @@ def _set_file(path, present, text):
         os.remove(path)
 
 
+def host_theme(host, appdata=None):
+    """'dark' or 'light' as the app's add-in wrote it to <data folder>/host_theme while the app runs; None when it did not."""
+    try:
+        with open(_flag(host, "host_theme", appdata), "r", encoding="utf-8") as f:
+            word = f.read().strip().lower()
+    except OSError:
+        return None
+    return word if word in ("dark", "light") else None
+
+
+def resolve_theme(choice, host_word):
+    """The T3 Lattice theme to draw: night or paper. auto follows the app (dark -> night, light -> paper), else night."""
+    if choice in ("night", "paper"):
+        return choice
+    return "paper" if host_word == "light" else "night"
+
+
 def bridge_path(host, appdata=None):
     """The installed bridge (data folder), else one next to this file (a checkout)."""
     here = os.path.dirname(os.path.abspath(__file__))
@@ -207,10 +234,17 @@ def connect_command(host, mode, appdata=None):
 
 # --------------------------------------------------------------------------- the window
 
-# T3Style light palette (bar colours) + the surfaces of this window
-LIGHT = dict(bg="#FFFFFF", canvas="#F7F7F8", card="#F9FAFB", line="#E5E7EB", line2="#D1D5DB", text="#111827", muted="#6B7280",
-             accent="#EA680C", accent_dark="#C2410C", accent_soft="#FFF7ED", accent_off="#F5B48A", ok="#16A34A", ok_text="#166534",
-             ok_soft="#DCFCE7", bad="#DC2626", bad_text="#991B1B", bad_soft="#FEE2E2", console="#1F2937", console_text="#E5E7EB")
+# T3 Lattice (T3Lab Harness design/design-system/tokens.css): Paper and Night. Primary buttons are ink on paper / paper on night,
+# the keyboard focus is cyan; orange is not an accent here (it marks external AI apps in the cursors and the logo's signal).
+PAPER = dict(bg="#FFFFFF", canvas="#FAFAFA", card="#F5F5F5", line="#EBEBEB", line2="#D6D6D6", text="#0A0A0A", muted="#5F5F69",
+             accent="#0A0A0A", accent_fg="#FFFFFF", accent_dark="#2E2E33", accent_soft="#F5F5F5", accent_off="#A1A1AA",
+             focus="#0B8FAA", knob="#FFFFFF", ok="#2E9A41", ok_text="#1F6B2D", ok_soft="#E3F3E5", bad="#D93A2B",
+             bad_text="#9F2A1F", bad_soft="#FBE5E2", console="#141416", console_text="#ECECEF", select="#34343A", hint="#8B8B95")
+NIGHT = dict(bg="#141416", canvas="#0A0A0A", card="#1B1B1E", line="#222226", line2="#34343A", text="#ECECEF", muted="#A1A1AA",
+             accent="#F4F4F5", accent_fg="#0A0A0A", accent_dark="#D4D4D8", accent_soft="#242428", accent_off="#52525B",
+             focus="#3FD0E8", knob="#141416", ok="#5ACB6A", ok_text="#5ACB6A", ok_soft="#16301B", bad="#F0503F",
+             bad_text="#F0503F", bad_soft="#3A1714", console="#0A0A0A", console_text="#ECECEF", select="#34343A", hint="#8B8B95")
+PALETTES = {"paper": PAPER, "night": NIGHT}
 # T3Lab logo (t3lab-revit-api lib/GUI/T3Lab_logo.png), PNG base64 by height in px: 100 / 125 / 150 % screens
 LOGO = {
     32: (
@@ -251,6 +285,46 @@ LOGO = {
         "b+TvK/6oTn2/VyMdlJ67gWNSjfjAJ+AGcCHh3hbgLLBZkniWxiEykTwD3P4D7BePBdinhesAAAAASUVORK5CYII="
     ),
 }
+# The same logo in Night text colour (#ECECEF), for the Night theme
+LOGO_NIGHT = {
+    32: (
+        "iVBORw0KGgoAAAANSUhEUgAAACcAAAAgCAYAAACRpmGNAAAC0ElEQVR42s2XPWgUURSFv3kzxo0hPyT+IChapVAQBBFRSCEBU/iTiIiNhW5stNDKgL2FtWKhUbAQ"
+        "S8E2WKUQsRDEStIogoILQUWzbGZ2bM6TxzC7szszC/Pg8WZ2Z94799x77r3jNRrrP4ARqjPagA9cCARsmGqNT8BrI6RVGaHWZaBpKgQsljubwAuAKoGLAA94BXwF"
+        "/EBUhjk3NLI4zvGuLzDuXgAP7Q8BMF4R1gzwAVgV6CgAngJb+2DKA/4CLeAQ8B3Y6AOIJ0+dAnY5rHvAAwk0AEKv0VjPY+kO4DZwGjiYQ/EjwGdgSqz5irNpCQIg"
+        "DlJ8n6aglu6ngVvAVbH9E5gAfmmPOEONAbApw6YSsf5EHrA6IBDybi6IgH0CVQdGnThpaQ17AOfp+RpwxfnNKEyWnQrxXxBZSrwB3HWEE+q/box3UmcIzAN7ZVSs"
+        "PV7a9OGSZTIsjYE5AWs6rvFyxGkb2ALcdBg2cvP9tD17ScK/C4Ky57SB7cBhZx8jxt7pjKhfcKYAqGSn8Q1YcRJ3W/F8XGf4/YIra1gDH+naEzgDLKaJyQwIhEmZ"
+        "FsgK8CUhqHnlzsj10iDAWXd1mhtizz4bSnAXHVVnppK8bhsFJp00kSaMt1Jp4OS1uop+NAhwRiw8BhZ0HXQp9L4jgrZUfAx4Y/NdmW4Nxdic8tmw1rRZS4SUZW9x"
+        "kII4CYwJaJwxk9XDCmPCCqNscAuJFqjbTKvhk8BZC9iUKIQxYDYtmfY56tbVpiQhAMwAOxU/eSqKL9ZPAAfKAmeBnHNyXJF23QculyWIFjAklXoF97TvXgK2FQXn"
+        "A3+Ao8Aep0QVAdcG9gNnTA/uijq4yu0szie72BJK4PVerFx1LLJpYlPg3+t+toAQOnXgM6aHb8lnAjjkHD6kj5sl3X90uo+ySuFa1qehbdXHgXvK4DV1rne0esBu"
+        "4DlwpGBzakNlDbj2DzkHv4u8kVxeAAAAAElFTkSuQmCC"
+    ),
+    40: (
+        "iVBORw0KGgoAAAANSUhEUgAAADAAAAAoCAYAAAC4h3lxAAADYUlEQVR42tWYu2sUURTGf3tnfK3RQLQIImijhYVoQIMIwajBKGiiiIKiYkQULAQLQaxsTKWVKBIf"
+        "BFsLH/gXiAja+EDETi0kmMWAGjTJzo6F54TDsLPZx9yQvXAZ5nXveX7nuydXKIx9A5YAMZCjeUYEbAtF+JYmElwN/QJ464CSedEslge4BcSO5hoxEALfgScAzaaA"
+        "Wv8h8AsIm02BQEJ+SD3imsz6OeA58EaiJwqBosxGYTQns5SRpdNkuS1XB5RCoC1jS/nwakmUGgGe2nwIgUFgYZ0eCGShn8ByYJ24t5FRBI4CK4xMJTHMEPBb5C4C"
+        "5AqFsSws1A1cAT4DxxtcqxX4AixNPB8H1ogXputXKLMWi8fApFimH7gEbJL3o7JeYCCv2hECU8BlUaJoLB0KdI4k1552RZVJqt/2iODdcj8BzBOrKCBENQJABCyW"
+        "8LG55GS9m+VCPKxhgxjoEsF7TXKpZ1yDqFMEDkjsR8bSgfCe1wqdtSqg8XYNuGAEj2VxMoBO/f9cCie7kZClLsjbLNdJ+S/IuLpulT1i8ywAvgKPTZjVjdnjZsMs"
+        "h8b1aRG+lPDKPeCPAZC6FfBNO96Zam7Hqkp0fy5wIQ2LB1IQg0R+HQba5Ts3FxVQYUeV4xviVgTywKE0eecaG72bkEvD6WQ5CJ1NBQJT9cvNnBTCl8AnA5eKRhuA"
+        "zkRozaoCkaHtaXNKKvr1BArp9VQa/5iNsRtYNgPjVdbZKtcwAdv7gYvAD8MMvCqgYdAOPGvgsKQFrE2oxh1DPbyGkJPNdxjCV00oVSKBA0nq4jzDYwz0mVCYKZnD"
+        "lEqvtaETWG8OON4UULe3AtvlPsgACJwUNnwroMJ2SfJGNN53VVmPAAt0Td8w2mdCKStQWA3sVEP5UmAKWATsEstntY+eQwbUML4UKEnCrbQJl2G/qFdPbj5DaF9G"
+        "p7Vy5/I8cNBnEs8H9niCagWDY4BzntBnI7BW4tTHHjHQAWxxdSRQpcKl4bI37QybYY454Gw1Cug3H0lv3ipJey/3vQl3+6oz/a5KbRESFQtvj4zgkTybAIbleT7j"
+        "5E3zdourwV0fgDOm2YShCH+BE/zvjQLcz7j1Ui6RHTBcS3NXO2U9wss7RLlXwFXpntnWx6Aolc84lLQ3+wg4/w95vuozS1s4YQAAAABJRU5ErkJggg=="
+    ),
+    48: (
+        "iVBORw0KGgoAAAANSUhEUgAAADoAAAAwCAYAAABAIGlOAAAEDUlEQVR42t2ZS4gUVxSGv6quRAdDMLpR8DEoopIgQQiKCr4m0aBGF7owDJqJSVZZZKGiiIjZZOPC"
+        "hW8UIdGVCmoExZWLoKA7xUWyMsYntIwDQTHTXeXmHHO8VPdMd1fdcurCpaqr63H/8/jP4wbVav/fwFggAQLKMxTPc2BeJCA/pHxDgV4CnkRATS6WTaMxUAEOAUQC"
+        "TgGWBWhdQN4GbgBBSLnHMdVsWFLfrAD/AmfVjMsItC7Hc8BTAV1KoKFo9ZB7sWzaDIFbwE05ryvr1kyIyZJ1lc3jHABFwyAhVWQMEFSr/UmJSAigH5guGVGg1yPg"
+        "J2B0Rh+riKkMABOB+cC1jLSqix4DbAdGpZhtBBwVkGqtqEbzkO4aYJdQfE/G714F/G4yH6vNF8AM4InrNtEw7H0oDcbAIPAesBHYBnwi//8h7w8z0Kqy6c8pXKLa"
+        "PAc8Npb1llPXOgCoz64HtgLz5Pd/8u5E7ukUaEXeuQCY62jTCuFgI0JtV5sqrdXADmChuR7IIvIIXT+ahD10Qsp1N6R0AlRDRg+wE1iSApC0D3VosnVgCrDOpHju"
+        "ug64IaVdoGrmu4G9RrKkfDjrTCcGtgBdsobIKcXuAxcEcL3RS1od3SLVV/J8ntmVLrwL+DZlzSroE8BLAZ1kBfSVY6Z5Dl3418Ak44+2SukHjg+VhYVtStn3+MCJ"
+        "l7ZVMgBUTZckM6BFlFynBFBkwChJdQv7N7Wydx2omucz4HwTRt8i98YjFagdx1PWrInCcmCaE19HHFCN0deBO06cVFYeBWxqhmmkaFRTzpNOWLEYeoH3s4yjWS4+"
+        "GuYM5HhG4qVLSrHUoD2NEpiwYJOsDXMOyvEB8FsKKcUC/PtGISYqAKBqoA9Y3IxAGuS801OUVBGtrwAmA/+4OW8RQBP57h5gaocCs0lMTVLFXuAXF2hYgF8mwKci"
+        "+cEWzFdnPATwzSLIepE+GphWS2hIppUZDuESM8Ul3irnwgIIKBCgeeTNqu2NRbKuZjGzgTkNCugsXAMp0McawXoHql28SsZdCLd+HS9g34D3CVTN6itP5V6f/W7o"
+        "kYRiKak+y9ltlNkXAh/jeX9UA/pKScBrOWtUd7w3q6BDj2abAGs9mW1o2LcLqPsCWgMmAIs8sb2mi5OAz337aI/0fuqe+k7aQ/oGSHwBTfi/+Zx45oUvgO6wzUW3"
+        "eu9HwFL8tUltTB0D9LUD9F4LZvNAfi8Dxnk0Wzcb29QKUA3458150gRoIB0BgFmGeX0XEUGrpqv7HH8C+00pFBsN2r3Sy8BFefauka6vabsQj1rd8Q7MPAJ81+C+"
+        "KxLDBkwpdlXKpyJGbztb+4Exzw3AD1KNRMBfwK/A4ZR7xwH7gC8liOeZOKhWH0q34fRrbbs8vcZKagcAAAAASUVORK5CYII="
+    ),
+}
 AI_APPS = "Claude Desktop, Claude Code, Codex, Cursor, VS Code, Gemini CLI, Windsurf and Antigravity"
 
 
@@ -264,7 +338,9 @@ def run(host, tab="connect"):
             ctypes.windll.shcore.SetProcessDpiAwareness(1)
         except (ImportError, AttributeError, OSError):
             pass
-    P = LIGHT
+    choice = load(host)["theme"]
+    theme = resolve_theme(choice, host_theme(host))
+    P = PALETTES[theme]
     h = HOSTS[host]
     root = tk.Tk()
     root.title("T3Lab {} MCP Settings".format(host))
@@ -321,7 +397,7 @@ def run(host, tab="connect"):
         return tk.Label(parent, text=text, font=font or F["body"], fg=fg or P["text"], bg=parent["bg"], anchor="w", justify="left", **kw)
 
     def button(parent, text, command, kind="secondary"):
-        base, fg, hover, border = {"primary": (P["accent"], "#FFFFFF", P["accent_dark"], P["accent"]),
+        base, fg, hover, border = {"primary": (P["accent"], P["accent_fg"], P["accent_dark"], P["accent"]),
                                    "secondary": (P["bg"], P["text"], P["card"], P["line2"]),
                                    "danger": (P["bg"], P["bad"], P["bad_soft"], P["line2"])}[kind]
         font = F["head"] if kind == "primary" else F["body"]
@@ -368,7 +444,7 @@ def run(host, tab="connect"):
             c.create_oval(19, 1, 39, 21, fill=col, outline=col)
             c.create_rectangle(11, 1, 29, 21, fill=col, outline=col)
             x = 29 if var.get() else 11
-            c.create_oval(x - 8, 3, x + 8, 19, fill="#FFFFFF", outline="#FFFFFF")
+            c.create_oval(x - 8, 3, x + 8, 19, fill=P["knob"] if var.get() else P["bg"], outline=P["knob"] if var.get() else P["bg"])
         c.bind("<Button-1>", lambda e: var.set(not var.get()))
         var.trace_add("write", draw)
         draw()
@@ -397,11 +473,11 @@ def run(host, tab="connect"):
         return r
 
     def boxed(parent, make):
-        """An entry / spinbox in a rounded border that turns orange while typing."""
+        """An entry / spinbox in a rounded border that turns the focus colour (cyan) while typing."""
         outer, box, recolour = rounded(parent, P["bg"], P["line2"])
         w = make(box)
         w.pack(fill="x", padx=4, pady=2)
-        w.bind("<FocusIn>", lambda e: recolour(P["bg"], P["accent"]), add="+")
+        w.bind("<FocusIn>", lambda e: recolour(P["bg"], P["focus"]), add="+")
         w.bind("<FocusOut>", lambda e: recolour(P["bg"], P["line2"]), add="+")
         return outer
 
@@ -415,7 +491,8 @@ def run(host, tab="connect"):
     head.pack(fill="x", padx=16, pady=(12, 4))
     size = min(LOGO, key=lambda s: abs(s - 32 * px))
     try:
-        mark = tk.PhotoImage(data="".join(LOGO[size]))
+        logos = LOGO_NIGHT if theme == "night" else LOGO
+        mark = tk.PhotoImage(data="".join(logos[size]))
         root.iconphoto(True, tk.PhotoImage(data="".join(LOGO[32])))
         tk.Label(head, image=mark, bg=P["bg"]).pack(side="left")
         root._t3_logo = mark            # keep a reference: Tk drops an image Python no longer holds
@@ -480,8 +557,8 @@ def run(host, tab="connect"):
     con_box, con_in, _ = rounded(apps_in, P["console"], P["console"], expand=True)
     con_box.pack(fill="both", expand=True)
     out = tk.Text(con_in, height=4, wrap="word", font=F["mono"], relief="flat", bd=0, bg=P["console"], fg=P["console_text"], padx=8,
-                  pady=4, highlightthickness=0, insertbackground=P["console_text"], selectbackground="#374151")
-    out.tag_configure("hint", foreground="#9CA3AF")
+                  pady=4, highlightthickness=0, insertbackground=P["console_text"], selectbackground=P["select"])
+    out.tag_configure("hint", foreground=P["hint"])
     out.pack(fill="both", expand=True)
 
     def write_out(text, clear=False, tag=None):
@@ -567,7 +644,7 @@ def run(host, tab="connect"):
             for w in (dot, words, title, sub):
                 w.configure(bg=bg)
             dot.delete("all")
-            dot.create_oval(2, 2, 16, 16, outline=P["accent"] if on else P["line2"], width=2, fill="#FFFFFF")
+            dot.create_oval(2, 2, 16, 16, outline=P["accent"] if on else P["line2"], width=2, fill=P["bg"])
             if on:
                 dot.create_oval(6, 6, 12, 12, fill=P["accent"], outline=P["accent"])
     tier_var.trace_add("write", paint_tiers)
@@ -587,12 +664,30 @@ def run(host, tab="connect"):
     if h["autostart"]:
         switch(row(limits_in, "Start with {}".format(host), "Start the MCP server when {} opens".format(host)),
                start_var).pack(side="right")
+    theme_var = tk.StringVar(value=choice)
+    r = row(limits_in, "Theme", "This window and the Agent Bar. Auto follows {}, else Night".format(host))
+    seg = tk.Frame(r, bg=P["bg"])
+    seg.pack(side="right", before=r.winfo_children()[0])   # before the words, so they wrap and the chips stay whole
+    seg_parts = {}
+    for key, text in (("auto", "Auto"), ("night", "Night"), ("paper", "Paper")):
+        chip = tk.Label(seg, text=text, font=F["small"], padx=8, pady=2, cursor="hand2", bd=0)
+        chip.pack(side="left", padx=(4, 0))
+        chip.bind("<Button-1>", lambda e, k=key: theme_var.set(k))
+        seg_parts[key] = chip
+
+    def paint_theme(*_):
+        for key, chip in seg_parts.items():
+            on = theme_var.get() == key
+            chip.configure(bg=P["accent"] if on else P["card"], fg=P["accent_fg"] if on else P["text"])
+    theme_var.trace_add("write", paint_theme)
+    paint_theme()
     label(page, "Each AI app applies these from its next call. An app whose own config sets --tier or --deny keeps that.{}".format(
         "" if h["pause"] else " Pause AI changes from the Agent Cursors bar in {}.".format(host)), F["small"], P["muted"],
         wraplength=wrap).pack(fill="x", pady=(6, 0))
 
     def save_now():
-        changes = {"tier": tier_var.get(), "deny": deny_var.get(), "queue_wait_s": wait_var.get(), "audit": audit_var.get()}
+        changes = {"tier": tier_var.get(), "deny": deny_var.get(), "queue_wait_s": wait_var.get(), "audit": audit_var.get(),
+                   "theme": theme_var.get()}
         if h["pause"]:
             changes["paused"] = pause_var.get()
         if h["autostart"]:
@@ -601,6 +696,10 @@ def run(host, tab="connect"):
             save(host, changes)
         except (ValueError, OSError) as ex:
             status.configure(text=str(ex), fg=P["bad"])
+            return
+        if resolve_theme(theme_var.get(), host_theme(host)) != theme:   # the new look: open the window again in it
+            state["reopen"] = True
+            root.destroy()
             return
         status.configure(text="✓  Saved", fg=P["ok"])
         root.after(3000, lambda: status.cget("fg") == P["ok"] and status.configure(text=""))
@@ -645,6 +744,8 @@ def run(host, tab="connect"):
     select(tab if tab in pages else "connect")
     root.bind("<Control-s>", lambda e: state["tab"] == "settings" and save_now())
     root.mainloop()
+    if state.get("reopen"):
+        run(host, "settings")
 
 
 def main(argv=None):
@@ -663,7 +764,7 @@ def main(argv=None):
                 if pair.startswith("--"):
                     continue
                 if "=" not in pair:
-                    raise ValueError("--set takes key=value pairs: tier, deny, queue_wait_s, audit, paused, autostart")
+                    raise ValueError("--set takes key=value pairs: " + KEYS)
                 key, value = pair.split("=", 1)
                 changes[key.strip().replace("-", "_")] = value
             if not changes:
@@ -671,7 +772,9 @@ def main(argv=None):
             print(json.dumps(dict(save(host, changes), host=host), ensure_ascii=False, indent=2))
             return 0
         if "--dump" in argv:
-            print(json.dumps(dict(load(host), host=host, file=settings_file(host)), ensure_ascii=False, indent=2))
+            values = load(host)
+            print(json.dumps(dict(values, host=host, file=settings_file(host), host_theme=host_theme(host),
+                                  drawn_theme=resolve_theme(values["theme"], host_theme(host))), ensure_ascii=False, indent=2))
             return 0
     except (ValueError, OSError) as ex:
         print(json.dumps({"error_code": "bad_arguments", "message": str(ex), "nothing_ran": True}, ensure_ascii=False))

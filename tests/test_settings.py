@@ -5,6 +5,8 @@
    app), experimental shows them all, deny refuses a tool (tool_denied).
 3. A flag in the client's config wins over the saved settings.
 4. The config snippet names this app's server and bridge.
+5. Theme (T3 Lattice): auto follows <data folder>/host_theme, else Night; night / paper by hand; the Agent Bar reads the same,
+   gives external AI apps orange and T3Lab Harness cyan, and never one colour to two agents.
 Temporary APPDATA and unused ports: the real settings are not touched.
 """
 
@@ -95,11 +97,13 @@ def main():
 
     code, out = cli(env, "show")
     check("settings show: the defaults", code == 0 and out.get("tier") == "trusted" and out.get("queue_wait_s") == 45 and
-          out.get("audit") is True and out.get("deny") == [], out)
+          out.get("audit") is True and out.get("deny") == [] and out.get("theme") == "auto", out)
     code, out = cli(env, "set", "tier=superuser")
     check("settings set: a wrong tier is refused, exit 2", code == 2 and out.get("error_code") == "bad_arguments", out)
     code, out = cli(env, "set", "queue_wait_s=9999")
     check("settings set: a wait out of range is refused", code == 2, out)
+    code, out = cli(env, "set", "theme=orange")
+    check("settings set: a wrong theme is refused", code == 2 and "theme" in out.get("message", ""), out)
     check("nothing saved after a refusal", not any(os.path.exists(os.path.join(appdata, d, "settings.json")) for d in os.listdir(appdata)))
 
     c = Client(env)
@@ -145,6 +149,36 @@ def main():
         check("start with the app off: autostart.off", os.path.exists(os.path.join(s.data_dir(host), "autostart.off")))
         s.save(host, {"autostart": True})
         check("start with the app on: no autostart.off", not os.path.exists(os.path.join(s.data_dir(host), "autostart.off")))
+
+    # 5. theme
+    check("theme auto, no app open: Night", s.resolve_theme("auto", s.host_theme(host)) == "night" and s.host_theme(host) is None)
+    with open(os.path.join(s.data_dir(host), "host_theme"), "w") as f:
+        f.write("light")
+    check("theme auto, the app is light: Paper", s.host_theme(host) == "light" and s.resolve_theme("auto", "light") == "paper")
+    check("theme auto, the app is dark: Night", s.resolve_theme("auto", "dark") == "night")
+    saved = s.save(host, {"theme": "Night"})
+    check("theme night by hand wins over a light app", saved["theme"] == "night" and s.resolve_theme(saved["theme"], "light") == "night", saved)
+    check("both palettes have every colour the window uses", set(s.PAPER) == set(s.NIGHT) and "#EA680C" not in s.PAPER.values()
+          and "#EA680C" not in s.NIGHT.values())
+    import t3lab_agent_bar as bar
+    bar.APPDATA = appdata
+    check("Agent Bar: the saved theme (night)", bar.bar_theme(appdata) == "night")
+    s.save(host, {"theme": "auto"})
+    check("Agent Bar: auto follows the app (light -> paper)", bar.bar_theme(appdata) == "paper")
+    os.remove(os.path.join(s.data_dir(host), "host_theme"))
+    check("Agent Bar: auto, no app says: night", bar.bar_theme(appdata) == "night")
+    check("agent colours: external apps orange, T3Lab Harness cyan, no name grey",
+          bar.agent_style("claude-code")[1] == bar.agent_style("my-cli")[1] == bar.EXTERNAL and
+          bar.agent_style("t3lab-harness")[1] == bar.HARNESS and bar.agent_style("")[1] == bar.NEUTRAL)
+    feed = bar.Feed(appdata)
+    now = time.time()
+    for i, agent in enumerate(("claude-code", "cursor", "codex")):
+        feed.add({"call": "c{}".format(i), "host": HOST, "agent": agent, "tool": "t", "kind": "read", "ts": now - 30 + i, "phase": "start"})
+    rows = feed.view(None, now)["running"]
+    colors = {r["agent_name"]: r["color"] for r in rows}
+    check("Agent Bar: three external apps at once, three colours, the first keeps orange",
+          len(set(colors.values())) == 3 and colors.get("Claude Code") == bar.EXTERNAL and bar.EXTERNAL not in
+          (colors.get("Cursor"), colors.get("ChatGPT")), colors)
 
     print("\n{} failure(s)".format(len(FAILED)))
     return 1 if FAILED else 0
