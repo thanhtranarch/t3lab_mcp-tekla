@@ -7,7 +7,7 @@ Needs the agent built first for each Tekla version (CI does this):
 
 T3LabTekla.zip
     manifest.json                       {"name", "version", "bridge", "agents"} (same shape as the other T3Lab MCP zips)
-    T3LabTekla/bridge.py, t3lab_agent_bar.py, t3lab_mcp_settings.py, tools_snapshot.json, register_mcp.py
+    T3LabTekla/bridge.py, t3lab_agent_bar.py, t3lab_mcp_settings.py, tools_snapshot.json, t3lab-host.json, register_mcp.py
     T3LabTekla/agent/<version>/T3LabTekla.exe + its DLLs (Tekla Open API from NuGet)
 Everything unpacks to %APPDATA%/T3LabTekla (T3Lab MCP Control Connect, or scripts/install.ps1).
 Standard library only.
@@ -44,6 +44,7 @@ def build(out_dir=None, require_agents=True):
         z.write(os.path.join(ROOT, "bridge", "t3lab_agent_bar.py"), "T3LabTekla/t3lab_agent_bar.py")
         z.write(os.path.join(ROOT, "bridge", "t3lab_mcp_settings.py"), "T3LabTekla/t3lab_mcp_settings.py")
         z.write(os.path.join(ROOT, "bridge", "tools_snapshot.json"), "T3LabTekla/tools_snapshot.json")
+        z.write(os.path.join(ROOT, "bridge", "t3lab-host.json"), "T3LabTekla/t3lab-host.json")   # host descriptor (T3Lab Harness)
         z.write(os.path.join(ROOT, "scripts", "register_mcp.py"), "T3LabTekla/register_mcp.py")
         for v in agents:
             for name in sorted(os.listdir(agent_dir(v))):
