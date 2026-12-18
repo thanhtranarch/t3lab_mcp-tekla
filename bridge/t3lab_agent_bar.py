@@ -528,6 +528,22 @@ def run():
         from t3lab_mcp_settings import smooth_round, WORDMARK
     except ImportError:
         smooth_round, WORDMARK = None, {}
+    try:   # the ribbon icons (ink + T3Lab orange) for the pills and the heading; without them, text only
+        from t3lab_mcp_settings import PILL_ICONS
+    except ImportError:
+        PILL_ICONS = {}
+
+    def icon_image(name):
+        """The 16 px ribbon icon name (cursors, settings, reload) in the bar's ink, or None."""
+        key = (name, "night" if state["dark"] else "paper", 16)
+        cache = state.setdefault("pill_icons", {})
+        if key not in cache:
+            try:
+                cache[key] = tk.PhotoImage(data="".join(PILL_ICONS[key]))
+            except (KeyError, tk.TclError):
+                cache[key] = None
+        return cache[key]
+
     corners = {}
     family = "Segoe UI" if os.name == "nt" else "Inter"
     f_base = tkfont.Font(family=family, size=9)
@@ -568,6 +584,10 @@ def run():
             for pts, hole in sorted(polys, key=lambda x: x[1]):
                 mark.create_polygon([c for xy in pts for c in xy], fill=p["bg"] if hole else p["text"], outline="")
             mark.create_oval(dx - dr, dy - dr, dx + dr, dy + dr, fill=SIGNAL, outline="")
+        head_icon = icon_image("cursors")   # the Agent Cursors icon of the ribbon before the heading
+        if head_icon is not None:
+            title.configure(image=head_icon, compound="left", text=" " + HEADING)   # the space: Tk 8.6 labels have no gap
+            title.icon_ref = head_icon
         close.delete("all")
         round_rect(close, 1, 1, 21, 21, 10, fill=p["card"])
         close.create_line(8, 8, 14, 14, fill=p["text2"], width=1.4)
@@ -641,10 +661,11 @@ def run():
                x0, y0 + r, x0, y0]
         return c.create_polygon(pts, smooth=True, fill=fill, outline=outline)
 
-    def button(text, cmd, parent=None):
-        """A grey pill (T3Style Pill): the text on Raised, no border."""
+    def button(text, cmd, parent=None, icon=None):
+        """A grey pill (T3Style Pill): the text on Raised, no border; icon (a ribbon icon name) before the text."""
         b = tk.Canvas(parent or pills, height=24, highlightthickness=0, bd=0, cursor="hand2")
         b.text = text
+        b.icon = icon
         b.on = False
         b.bind("<Button-1>", lambda e: cmd())
         b.pack(side="left", padx=(0, 6))
@@ -653,11 +674,15 @@ def run():
 
     def paint_pill(b):
         p = P()
-        w = f_base.measure(b.text) + 26
+        img = icon_image(b.icon) if b.icon else None
+        lead = 22 if img is not None else 0     # 16 px icon + 6 px gap, the text after it
+        w = f_base.measure(b.text) + 26 + lead
         b.configure(width=w, bg=p["bg"])
         b.delete("all")
         round_rect(b, 0, 0, w, 24, 12, fill=p["warn"] if b.on else p["raised"], outline="")
-        b.create_text(w / 2, 12, text=b.text, font=f_base, fill=p["warn_fg"] if b.on else p["text"])
+        if img is not None:
+            b.create_image(11, 12, image=img, anchor="w")
+        b.create_text((w + lead) / 2, 12, text=b.text, font=f_base, fill=p["warn_fg"] if b.on else p["text"])
 
     def switch(text, get, cmd):
         """A switch (T3Style Switch): track 26 x 14, cyan when on, the label after it."""
@@ -768,8 +793,8 @@ def run():
     dark_sw = switch("Dark", lambda: state["dark"], toggle_dark)
     pause_btns = {h: button("Pause " + h, lambda h=h: toggle_pause(h)) for h in NO_BAR}
     button("Clear", clear)
-    button("MCP Connection", open_settings, pills2)
-    button("Update", update, pills2)
+    button("MCP Connection", open_settings, pills2, icon="settings")
+    button("Update", update, pills2, icon="reload")
 
     def open_folder(path):
         folder = os.path.dirname(path) if os.path.splitext(path)[1] else path

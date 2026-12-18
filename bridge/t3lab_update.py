@@ -18,13 +18,16 @@ and the release page (github.com/thanhtranarch/<repo>/releases/...) is offered i
     Revit     T3LabRevitMCP.zip: its own install.ps1 -Source <zip> -Yes -NoClients (AI app configs are left as they are)
     Tekla     install.ps1 + T3LabTekla.zip: install.ps1 -Source <zip> -NoRegister (it stops the running agents first)
     AutoCAD   T3LabCAD.zip: T3LabCAD/* -> %APPDATA%\\T3LabCAD, T3LabCAD.bundle -> %APPDATA%\\Autodesk\\ApplicationPlugins
-    SketchUp  T3LabSketchUp.zip: T3LabSketchUp/* -> %APPDATA%\\T3LabSketchUp, the .rbz into --plugins (SketchUp's Plugins folder)
+    SketchUp  T3LabSketchUp.zip: T3LabSketchUp/* -> %APPDATA%\\T3LabSketchUp, the .rbz into --plugins (SketchUp's Plugins folder),
+              else into every SketchUp Plugins folder that already has t3lab_sketchup_mcp.rb
     Archicad  T3LabArchicad.zip: T3LabArchicad/* -> %APPDATA%\\T3LabArchicad
 (the zip layouts of scripts/package.py, which T3Lab MCP Control installs the same way). A file in use (a loaded add-in DLL)
-is left and reported: restart the app to finish.
+is renamed aside to <name>.t3lab-old<n> and replaced, so the app loads the new one at its next start; only a file that
+cannot be renamed either is left and reported.
 Standard library only, Python 3.8+.
 """
 
+import glob
 import hashlib
 import json
 import os
@@ -316,20 +319,54 @@ def safe_extract(zip_path, dest):
     return root
 
 
+OLD_MARK = ".t3lab-old"
+
+
 def copy_tree(src, dst, in_use):
-    """Copy every file of src into dst; a file that cannot be replaced (loaded by the app) goes to in_use."""
+    """Copy every file of src into dst. A file the app has loaded (the AutoCAD loader DLL with the ribbon icons) cannot be
+    overwritten, but Windows lets it be renamed: it moves aside to <name>.t3lab-old<n> and the new file takes its place, so
+    the next start of the app loads the new one. Left-over .t3lab-old files go at the next copy (once the app let go of them).
+    Only a file that can be neither replaced nor renamed goes to in_use."""
     copied = 0
     for folder, _, names in os.walk(src):
         rel = os.path.relpath(folder, src)
         target = os.path.join(dst, rel) if rel != "." else dst
         os.makedirs(target, exist_ok=True)
+        for old in os.listdir(target):
+            if OLD_MARK in old:
+                try:
+                    os.remove(os.path.join(target, old))
+                except OSError:
+                    pass                      # still loaded: the next update removes it
         for name in names:
+            new, dest = os.path.join(folder, name), os.path.join(target, name)
             try:
-                shutil.copy2(os.path.join(folder, name), os.path.join(target, name))
+                shutil.copy2(new, dest)
+                copied += 1
+                continue
+            except OSError:
+                pass
+            aside = next(dest + OLD_MARK + str(n) for n in range(1, 1000) if not os.path.exists(dest + OLD_MARK + str(n)))
+            try:
+                os.replace(dest, aside)
+                shutil.copy2(new, dest)
                 copied += 1
             except OSError:
-                in_use.append(os.path.join(target, name))
+                if not os.path.exists(dest) and os.path.exists(aside):
+                    try:
+                        os.replace(aside, dest)   # put the old one back rather than leave nothing
+                    except OSError:
+                        pass
+                in_use.append(dest)
     return copied
+
+
+def sketchup_plugins(appdata=None):
+    """The Plugins folders of the SketchUp versions that already have this extension (%APPDATA%\\SketchUp\\SketchUp <year>
+    \\SketchUp\\Plugins), newest first: where Update from the Agent Bar or the command line puts the .rbz when SketchUp did
+    not pass --plugins."""
+    found = glob.glob(os.path.join(appdata or APPDATA, "SketchUp", "SketchUp *", "SketchUp", "Plugins"))
+    return sorted((p for p in found if os.path.isfile(os.path.join(p, "t3lab_sketchup_mcp.rb"))), reverse=True)
 
 
 def powershell(script, args):
@@ -381,9 +418,11 @@ def install(host, info, work=None, appdata=None, plugins=None, opener=None, run=
         if host == "SketchUp":
             rbz = next((p for p in (os.path.join(src, "T3LabSketchUp.rbz"), os.path.join(unpacked, "T3LabSketchUp.rbz"))
                         if os.path.isfile(p)), os.path.join(src, "T3LabSketchUp.rbz"))
-            if plugins and os.path.isdir(plugins) and os.path.isfile(rbz):
-                safe_extract(rbz, plugins)
-                result["steps"].append("extension -> " + plugins)
+            targets = [plugins] if plugins and os.path.isdir(plugins) else sketchup_plugins(appdata)
+            if targets and os.path.isfile(rbz):
+                for t in targets:
+                    safe_extract(rbz, t)
+                    result["steps"].append("extension -> " + t)
             else:
                 result["steps"].append("extension not installed: Extension Manager > Install Extension > " + rbz)
         for s in result["steps"]:

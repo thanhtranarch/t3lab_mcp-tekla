@@ -195,6 +195,54 @@ def main():
                 appdata, "Autodesk", "ApplicationPlugins", "T3LabCAD.bundle", "PackageContents.xml")))
         if host == "SketchUp":
             check("SketchUp: the extension goes into Plugins", os.path.isfile(os.path.join(plugins, "t3lab_sketchup_mcp.rb")))
+            # Update from the Agent Bar passes no --plugins: the .rbz goes to the SketchUp versions that have the extension
+            app2 = os.path.join(tmp, host, "appdata2")
+            have = os.path.join(app2, "SketchUp", "SketchUp 2025", "SketchUp", "Plugins")
+            other = os.path.join(app2, "SketchUp", "SketchUp 2024", "SketchUp", "Plugins")
+            os.makedirs(other)
+            os.makedirs(have)
+            with open(os.path.join(have, "t3lab_sketchup_mcp.rb"), "w") as f:
+                f.write("# old")
+            u.install(host, info, work=os.path.join(tmp, host, "work2"), appdata=app2, opener=opener,
+                      run=lambda cmd: 0, say=lambda s: None)
+            with open(os.path.join(have, "t3lab_sketchup_mcp.rb")) as f:
+                check("SketchUp without --plugins: the extension is updated where it is installed", f.read() == "# new")
+            check("SketchUp without --plugins: a version without it is left alone", not os.listdir(other))
+    # a loaded file (the AutoCAD loader DLL with the ribbon icons) is renamed aside and replaced, not left old
+    src, dst = os.path.join(tmp, "ct", "src"), os.path.join(tmp, "ct", "dst")
+    for d, text in ((src, "new"), (dst, "old")):
+        os.makedirs(d)
+        with open(os.path.join(d, "Loader.dll"), "w") as f:
+            f.write(text)
+    locked = os.path.join(dst, "Loader.dll")
+    real_copy, real_replace = u.shutil.copy2, u.os.replace
+
+    def copy_locked(a, b, **kw):
+        if os.path.abspath(b) == os.path.abspath(locked) and os.path.exists(locked) and open(locked).read() == "old":
+            raise PermissionError(13, "in use")      # Windows: a loaded DLL cannot be overwritten, only renamed
+        return real_copy(a, b, **kw)
+    u.shutil.copy2 = copy_locked
+    try:
+        in_use = []
+        u.copy_tree(src, dst, in_use)
+        asides = sorted(n for n in os.listdir(dst) if u.OLD_MARK in n)
+        check("locked file: renamed aside and the new one copied", not in_use and open(locked).read() == "new"
+              and asides == ["Loader.dll" + u.OLD_MARK + "1"], (in_use, asides))
+        u.copy_tree(src, dst, [])
+        check("locked file: the aside copy goes at the next copy", not [n for n in os.listdir(dst) if u.OLD_MARK in n])
+        with open(locked, "w") as f:
+            f.write("old")
+
+        def no_rename(a, b):
+            raise PermissionError(13, "in use")
+        u.os.replace = no_rename
+        in_use = []
+        u.copy_tree(src, dst, in_use)
+        check("locked file that cannot be renamed: reported in use, old file kept", in_use == [locked]
+              and open(locked).read() == "old")
+    finally:
+        u.shutil.copy2, u.os.replace = real_copy, real_replace
+
     try:
         u.install(HOST, dict(state="latest"), say=lambda s: None)
         check("install refuses when there is nothing newer", False)

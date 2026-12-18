@@ -1737,6 +1737,79 @@ ICON = {   # (night | paper | tile, px) -> PNG base64
         "/UuHAq4olTieHPkk85Z9JSUlJV5v0R7Qu4E64AnAn1+dFnFgCPhdCPGlUrJ9dHSwO53hPxj8nKLcvvorAAAAAElFTkSuQmCC"
     ),
 }
+# The ribbon / toolbar icons (Agent Cursors L2, MCP Connection T2, Update L2: ink + T3Lab orange), 16 px, light ink on Night
+# and dark ink on Paper: the Agent Bar draws them in its MCP Connection and Update pills, so Archicad and Tekla (no ribbon of
+# their own) show the same icons. Same PNGs as the add-ins' Icons/mcp-<name>-16-<light|night>.png.
+PILL_ICONS = {   # (cursors | settings | reload, night | paper, px) -> PNG base64
+    ('cursors', 'night', 16): (
+        "iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAACE0lEQVR42rVTPWhTYRQ9973XEFKTkAzVpVi0KGgHC4KDQxUXF8Ul"
+        "wclBXAQdBQfhGVwc7GBFF7EdOgh5g7j7U1BQoVAFEQd/UMQmtOnLS1/ea/q+7zsOJdXaRnHwTJf7fefeA+dc4B9A0qnXm7tJCkkB"
+        "AAsACIjrrtU9iCIiaDSQAdR5ESEA2fyxWrJZhd1r0MKCf9T3W/O12vL2DQ/Nu/uKnDw4uGGYO+awWrJJyuJicKjVak/5fitst2M2"
+        "m2Gt2QzHgyDYKwAQ3d4/aFvOKwEfS6KmnIvvnoqAXVW1PefS2eHD2SQxJyxLbmjNk7bNt7lcriWslmwpe7p9c+R+pth3Oml0YLSe"
+        "g+K0pvH6L3/41lW1tPQxr1Tx1sBA4Uy353QL0fpO0tClTqzQ78ioOBiNI31lpTL0kIrTL62hZ4XCruUgCCZIWgAoImtWkBCvDOv4"
+        "geG5TJ+MxLFS1MbKpsRGSoCOxkqkZ9WqupQdr8/QhSUVmHUbcXXMLnvQosykTSNItIg2jCL1KPJXr0VhckoZOatU+rXruutkdL0k"
+        "ISJg6O7cQWXeZ1KSD2P1JH/9+7G/hcsCABGQVdjbKl9q1OaBlQKh+JwuLLpIswqbPYL2s+mtJRI09xhr0TSzUoGZAZSUoX+VveUA"
+        "8aABIPtp/oUfqDdM8BkAjmBr4mYF3aPwoIXmApl8BYBem/8v+IfL/B0/APIWGWDPEv2tAAAAAElFTkSuQmCC"
+    ),
+    ('cursors', 'paper', 16): (
+        "iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAACA0lEQVR42sWTsWtTURjFz3fvSw1J2miQRhtisa4uIjgJbRHcFJcU"
+        "QergpIK46CY8SzdRB4UOhdZBROgb/AfUZFBEqNSCiBbUoZq0oqZtkr6Qd+87DmmMgVRx8gcXLudyPg6H7wL/xLCTzWYPAJCtAwUA"
+        "BMR1m/dtEABIpb7EjMGFpqWpdcA5aOagt5uSyQyODgzsK/X37093TF671ZfqYSMeu1Jfbj3kXThTb0HPQ5jJZI4A+jyJnIjESa6K"
+        "4AFppgUAvk9GsxGtX2rIk9DyXuJaLS8CAgBz0Mffp6NL69HeRoMnRHBTKXUyDBtvisXihnAOWsZgf1xPPNyVVKerayEYYIFW7gc0"
+        "3u4b/udWqsNDQ8miH9wtlZbPtrR2cRZTm+XQ1n1Yh3IornFbG7W4cTkxW7kUH80Pw3n1cbziEHe2fPKrAwLi5aBGBhMLCQcHa3UY"
+        "WqidEdGRiIANouxzvhHw6t6ZWoEulEwgbCdwocc8WGU520MRGoiyYMXn429rdvJrhaeCkOfqxnkNtM3tBISIgKsXY3uUyLteRyXX"
+        "fT5NT1eP/W21FACIgMxBp6c2V2yARzscoTF8RheKLqLMQXObResQCYiFzNTrFBOqeZlAWCjAiAf7e+yuA8SDBYDn5eqLlQ0uBib8"
+        "BAAjI92NXSGbnXwYTxxdOpPqw3+Df/6ZHfwEGE7jQWyTB8kAAAAASUVORK5CYII="
+    ),
+    ('settings', 'night', 16): (
+        "iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAC0ElEQVR42nWTzYtcVRDFT917X7/udKd7upsxMARHcTUi0cxKEZHZ"
+        "B4XgV3DjfxBwpRtdieBGwaW4DEqSRchKRHDlZkDFuMiqwZmY0enX7/V7rzv9vu69x8V0wvh1dnUoqqj6VQFrTSaTAckRyTEAwSmR"
+        "/Fv8Ly9J0vfKsr4/m83/mM/z4yxb7qdp+hRJIakBIIqirTxffbZaVTem0/jKoyJJkgyiaJ5VlWWaLhjHKUlyNks+WCeZw8PDThTF"
+        "v5BkWTYkyThO3wIApbU2AIuiKNg0jffeN87Bi4giKSJiz5wZPNvt9i5EUdIsl8vSWliSbwOAWU8RkHQACMABUKQ0IkIAqCp3JFJU"
+        "xpjQWgtjYAB/AACm3+8v4jg72Ng4e9FagmSgNUD6C8fHx72qqlwYqlf6/X6YZVnd6/Vaeb78CWh/TFIEAObz+RNh2LlSlmXLew9A"
+        "drTWr3nv/vQeLgxb561trlpbf9vtbgz393/4cW9vz/4XnRNEr0PPouRoOk1eSpL85ek0OSCpTiHUD+koAOD162tDA2Igt7qOplV3"
+        "gsBYa71SYk43EBEnIg4AhIAIwO8/hHkxeHK38K0szKOnl5e/3Gk/d+mdcrXoam3OOeduAryrlEK73a6rqvhqOBz+JiRk9dH5Lan1"
+        "7UC4uypd3W+r1vzevVe/e5ff7J2bhSLmi/F4482m8RARGCOI4+zn8XjwvBIB7Ure77Sxuyxso8hW/sBWdmvn7hvPqHpzc3MByK/O"
+        "wWVZVqZp2qTpwpJ+O8/zswoAxPltFM6Kp2usb9qCMFwkI0Dj5JgYrP9DA9AiogE0j5boLa9BaHoa7WFHBcvS3slUcIdsjIiQpNca"
+        "SikVBEGgOp2OANJxzllDQkSOvo6vPia9QC6XNe577z95/NPfC75wQ5OULMuu5fmDS0qpbWutJ73XWj4fjYbZCdd/vO//eEJyTHI0"
+        "mUwGD82/AClvvnzTp/F6AAAAAElFTkSuQmCC"
+    ),
+    ('settings', 'paper', 16): (
+        "iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAACpElEQVR42nWTTWvcVRTGf8+5d96YaZMpxtDJhNggSLuokIWIm3wB"
+        "saAOpQriFxDBhegnENyJS3dCqVDpwpUIogF1p4UqlmymHYZMrBLzMqSZl/+9x8VMqgR84PBwDpfLc85zjpij2VxfqNcnIeeswWDw"
+        "N+D8C53Jn9QEcPHi6gdm9o57NpABvRD8Rr/f7wIGpNXV1VZKeh+04s6d3d3eLUBhfX19ISW/Y2ZPgRoS9RDCSkq+NxwebsFmaLdT"
+        "JSV9H2O8Bn7FzF5rNBrbw+HRbzYajSJw4jNkd5/O2WYytwr38LyZXS2KYuqeR+CFu94EiADulCRP4A4kwCSmp33nPBlAHEuqgCMp"
+        "Aj0AW1xcHIL3zGI0CyWzUJUsuOvq0tJSo91u16D0Sgih4u4TyUop5V9C8I8ACWB5ee2ZGLnh7uW5ossSr7vzh0QCtd39Xan4Rio3"
+        "d3Ye/gwUTz4465V3CCs/rvbduR5CsJzT54NB/xKQ50/DnJMBdDoEIJwardtK46SJmcWUUnZXPLMDaR7IZzL8u03iCxvnN/ZP/HCl"
+        "XFx544fFy9/ult+O8jqw7M6XEvcBJE2KgluPHvUeyh3tvVdrxSJ8FaWN47FPzpdUrobimj659PVLz6XKg6OTz2KM191nHUhGUUzv"
+        "NpvnXjQJz6Pw4UJZG0ePfeqZ8t6xj+/+Ge/D75OftreHkv/qnlPOaZRzmuZcFKC1g4ODcxEgJ197PFKRM2maoRaoLAYunI7EndJ8"
+        "xgEUQJJ8ynzPKQpuRifWTNWnKyodjbgXx8N7m5ubEXBJWZJJKs1ZQK1arRbRHUnHXzx4q66a8epfY+1MU/r42ducdDpbAVAIfjOl"
+        "9DKwBjmDZXf/tNvtHoqZ99L/nOt/81ardcHM/Pi4nPb3u4cA/wAIkE2pyl/n+gAAAABJRU5ErkJggg=="
+    ),
+    ('reload', 'night', 16): (
+        "iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAACWUlEQVR42q1Sz0tUURg9332T40gMohYhmCEYRISrIBchtVD6Ayy3"
+        "LdoIuZNoNWERErZqH61fYNsI2uZepB+2sZqY8d337vsx780oM++eFjnjKLTrrs6F852P75wD/K9HUrmu6xjTuJYk6YMoiq6THCN5"
+        "5hRP/iVQAADPC+6QZBynjOM0McbMdBd0h0mqE8OuSwcAajVvKcsOdJJk7HRI7QUu3UXHdV3nmHuMu5sdANA6vJ2mLdtqtam1+RCF"
+        "8a+f5AgAcGdnAAB8P7zfbre/GWNu9mZJCsmi55mvJKl18BQAasHhVW91bNpfm74CUSAgQRCukqTnmc+7u7vFnh9BEC3kOal1uN27"
+        "Eyhka1M/ssrk3n7l3NmuT9oPt/Oc9H1/HgCOzOCsUqAI34oIo5fzI9mTqU9Dyl4cEk6WDgc+RpUbIyLSQW43lQIBNdsTsBajAATW"
+        "/iYpRRWXC8w3k0anGTfz5oDgXXGQZZKiJK+SEFJGAaAAAEohAEAoNS4iBJw9IF+PV8cfgcTgi9o6UAceC3zfjIuAIgz6TpAtayEk"
+        "7pIQuh0n2Zgbo+UwcwwnG3NjdDtOpVJRgCxaCwHUVq9ZJIu+300hfNaNOFoZXTYro8vdv9bB86MUvvRS6O9Bo9G07balMclrY8wM"
+        "pAhIEcakM0EQvel0yEYjs2EY3urvUA/UasFSmrYSkkzTA+p9XdeermfZAUmy0WgmtZp3r7+90t9IEcmr1erlcnn4obVcyPP80l9v"
+        "C3uOI+/juPlqYuL89y73hEC/yBEutlqtCwBQKpXqInJ4mgMAfwA3a8FLy42P2gAAAABJRU5ErkJggg=="
+    ),
+    ('reload', 'paper', 16): (
+        "iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAACgElEQVR42qVTTUhUURg9373Pppz3Bh2NmvvejArPxCFobRCFQbRr"
+        "NaGLqLA2LooW0a42Eu6kTWSboEUQkS2LMCIXCuEmFEsQ829GLYzMmUmdd+/XYubJy5bd1bmcc+De75wP+M8jI1gAEJ7nHXechgvx"
+        "uCMdJ75bLHZUgFUT0RH2maJYB4H0iMRjKeVHorp5113LRngCwFGfiLwkUMrrkRJPmRlEBEF4M3QyP13jTc0c4r+/4bqZbtdtMa7b"
+        "ykpl3iqVWQa8JABks9kDAKCUd9XzWmdTqfSp0CsAGN/3Y8bwQyEEGcMDq4Wlc5u/+fz27W9NX2/anTMzM7sMECCahZDHiDDs+34M"
+        "gBEAuFTaPmNZVkcQ6KnC6uJdBlD8sTxbrBwYTTBer/cftgng9valoUqlMiWE1Vkq7ZwGwLUZUBcRMRFeCICn+xLJ7zfs8ThRph7U"
+        "gqD8bjyXSI59QCDAI0IQE1HX3hCJ0ASABEyeAYpblDhIGNksm/LPsinXCXrVWE8JBogkrVTT4CYAsACAGRsAOIBQALhteHMBwGDh"
+        "WvyOMUDyUXEwnLgxUEKAAdqIxMgTzEzEuMgA5XKQk712s9bUoDU1TPbazbkc5L2qPmcMEzNP7DXL9/1YKpX+kk63sZvKDITEyhW7"
+        "f+mS3R/elcrcT6fbWKn051oKRLUeaNfNdAM0SkSktXkihHiQzy98qnak9YQx5paU4jIzM4Cz+fziewCSImXSSnk91RpbjtYaBLMO"
+        "BpjEESkltA62mPl6obD8PPSEy8QA5NbWrynHib80hgjgRgalGHQIwLwx/IxI9xUKK2Oh+Z/NihK+78eKxeAoANi2tTY3N7ezXwMA"
+        "fwDxkPt2kOx1SQAAAABJRU5ErkJggg=="
+    ),
+}
 # --- GENERATED by scripts/gen_settings_logos.py: do not edit by hand
 VENDOR_LOGOS = {   # (app, theme, px) -> PNG base64; theme 'any' for a brand colour
     ("claude", "any", 18): (
