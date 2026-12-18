@@ -71,7 +71,7 @@ import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
 
-BRIDGE_VERSION = "1.2.3"      # = Entry.Version in src/T3LabTekla.Agent; one version for every T3Lab MCP (1.2.3)
+BRIDGE_VERSION = "1.2.4"      # = Entry.Version in src/T3LabTekla.Agent; one version for every T3Lab MCP (1.2.4)
 HOST = "Tekla"              # the app name on the T3Lab Agent Bar
 SERVER_NAME = "t3lab-tekla-mcp"
 

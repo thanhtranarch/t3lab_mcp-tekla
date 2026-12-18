@@ -17,7 +17,7 @@ namespace T3LabTekla.Agent
     /// </summary>
     internal static class Entry
     {
-        public const string Version = "1.2.3";   // = BRIDGE_VERSION in bridge/t3lab_tekla_bridge.py
+        public const string Version = "1.2.4";   // = BRIDGE_VERSION in bridge/t3lab_tekla_bridge.py
         public const int PortMin = 48930, PortMax = 48938;
 
 #if TEKLA2023

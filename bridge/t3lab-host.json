@@ -2,7 +2,7 @@
   "schema": 1,
   "id": "tekla",
   "app": "Tekla",
-  "version": "1.2.3",
+  "version": "1.2.4",
   "transport": "wire",
   "wire": {
     "protocol": 1,

@@ -99,7 +99,7 @@ def main():
 
     c = Client(env)
     r = c.init()
-    check("initialize: server name and version 1.2.3", r["result"]["serverInfo"] == {"name": "t3lab-tekla-mcp", "title": "T3Lab Tekla", "version": "1.2.3"},
+    check("initialize: server name and version 1.2.4", r["result"]["serverInfo"] == {"name": "t3lab-tekla-mcp", "title": "T3Lab Tekla", "version": "1.2.4"},
           r["result"]["serverInfo"])
     tools = c.request("tools/list")["result"]["tools"]
     check("down: tools/list from the snapshot", any(t["name"] == "create_beam" for t in tools), [t["name"] for t in tools][:5])

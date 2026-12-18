@@ -12,7 +12,7 @@
 2. Người dùng **cuộn lại được toàn bộ action** của AI (không chỉ 3–6 bước cuối) và thấy **mọi file AI đang làm**, kể cả
    file mở trên nền (không có cửa sổ), file export / import / publish.
 3. Một cửa sổ chung — **T3Lab Agent Bar** — xem được tất cả app cùng lúc, kể cả Archicad và Tekla (không có thanh trong app).
-4. Một version cho mọi MCP: **1.2.3** (2026-12-07: các repo MCP gộp lịch sử về một bản 1.0.0; 2026-12-12: 1.1.0, tier mặc định `trusted`; 2026-12-18: 1.2.0, MCP Connection, ribbon 3 nút, nút Update; 2026-12-18: 1.2.1, sửa UI (nút neo đáy, tiêu đề một lần, theme đổi ngay, icon T3Lab•); 2026-12-18: 1.2.2, giữ chữ Agent Cursors ở Archicad / Tekla / SketchUp, viền + bóng cho thẻ Revit; 2026-12-18: 1.2.3, nút bo tròn mượt, icon mực + cam; t3lab-revit-api giữ version riêng).
+4. Một version cho mọi MCP: **1.2.4** (2026-12-07: các repo MCP gộp lịch sử về một bản 1.0.0; 2026-12-12: 1.1.0, tier mặc định `trusted`; 2026-12-18: 1.2.0, MCP Connection, ribbon 3 nút, nút Update; 2026-12-18: 1.2.1, sửa UI (nút neo đáy, tiêu đề một lần, theme đổi ngay, icon T3Lab•); 2026-12-18: 1.2.2, giữ chữ Agent Cursors ở Archicad / Tekla / SketchUp, viền + bóng cho thẻ Revit; 2026-12-18: 1.2.3, nút bo tròn mượt, icon mực + cam; 2026-12-18: 1.2.4, nút Update không cần đóng app (bấm Update rồi mở lại), icon trên Agent Bar; t3lab-revit-api giữ version riêng).
 
 ## 2. Năm MCP
 
