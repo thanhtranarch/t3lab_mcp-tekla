@@ -190,6 +190,8 @@ def main():
         else:
             check(host + ": copies the zip's folder into the data folder", result["ok"] and not ran and
                   u.installed_version(host, appdata) == "1.2.0", result)
+        check(host + ": the installed build is remembered", u.installed_build(host, appdata).get("version") == "1.2.0"
+              and u.installed_build(host, appdata).get("assets") == digests, u.installed_build(host, appdata))
         if host == "AutoCAD":
             check("AutoCAD: the bundle goes to ApplicationPlugins", os.path.isfile(os.path.join(
                 appdata, "Autodesk", "ApplicationPlugins", "T3LabCAD.bundle", "PackageContents.xml")))
@@ -242,6 +244,44 @@ def main():
               and open(locked).read() == "old")
     finally:
         u.shutil.copy2, u.os.replace = real_copy, real_replace
+
+    # a file already the same is not copied again (a loaded DLL of the same build is never touched)
+    in_use = []
+    u.shutil.copy2 = copy_locked
+    try:
+        with open(locked, "w") as f:
+            f.write("new")
+        u.copy_tree(src, dst, in_use)
+        check("same file: left as it is, nothing in use", not in_use and not [n for n in os.listdir(dst) if u.OLD_MARK in n])
+    finally:
+        u.shutil.copy2 = real_copy
+
+    # AutoCAD: loaders are named after their build; PackageContents.xml names the new one, the others go
+    bundle = os.path.join(tmp, "bundle")
+    for series in ("R24", "R25"):
+        os.makedirs(os.path.join(bundle, "Contents", series))
+    for rel in ("Contents/R24/T3LabCAD.Loader.dll", "Contents/R24/T3LabCAD.Loader.pdb", "Contents/R24/T3LabCAD.Loader.aaaa.dll",
+                "Contents/R24/T3LabCAD.Core.dll", "Contents/R25/T3LabCAD.Loader.bbbb.dll"):
+        open(os.path.join(bundle, rel), "w").close()
+    with open(os.path.join(bundle, "PackageContents.xml"), "w") as f:
+        f.write('<x ModuleName="./Contents/R24/T3LabCAD.Loader.aaaa.dll"/><x ModuleName="./Contents/R25/T3LabCAD.Loader.bbbb.dll"/>')
+    gone = u.prune_loaders(bundle)
+    left = sorted(os.listdir(os.path.join(bundle, "Contents", "R24")))
+    check("old loaders not in PackageContents.xml are removed", gone == 2 and left == ["T3LabCAD.Core.dll", "T3LabCAD.Loader.aaaa.dll"]
+          and os.listdir(os.path.join(bundle, "Contents", "R25")) == ["T3LabCAD.Loader.bbbb.dll"], (gone, left))
+
+    # a release rebuilt under the same version is offered again (the build the button installed is remembered)
+    app3 = os.path.join(tmp, "rebuilt")
+    old = {n: "aa" * 32 for n in u.HOSTS[HOST]["assets"]}
+    new = {n: "bb" * 32 for n in u.HOSTS[HOST]["assets"]}
+    u.save_build(HOST, dict(latest="1.2.0", assets={n: dict(sha256=d) for n, d in old.items()}), app3)
+    info = u.check(HOST, "1.2.0", opener=github(release(HOST, "v1.2.0", new)), appdata=app3)
+    check("same version, rebuilt release: update, installable", info["state"] == "update" and info.get("rebuilt")
+          and info["installable"] and "newest build" in u.headline(info), info)
+    info = u.check(HOST, "1.2.0", opener=github(release(HOST, "v1.2.0", old)), appdata=app3)
+    check("same version, same build: latest", info["state"] == "latest", info)
+    info = u.check(HOST, "1.2.0", opener=github(release(HOST, "v1.2.0", new)), appdata=os.path.join(tmp, "norecord"))
+    check("same version, no record of the build: latest", info["state"] == "latest", info)
 
     try:
         u.install(HOST, dict(state="latest"), say=lambda s: None)
