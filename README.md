@@ -21,7 +21,7 @@ AI app ──stdio MCP──> bridge.py (%APPDATA%\T3LabTekla) ──TCP 127.0.0
 | Units | mm, degrees; objects by Tekla id |
 | Tools | 27 (23 in the Tekla agent, 4 in the bridge) |
 
-Part of the T3Lab MCP family. All five share one bridge design, MCP Connection, the T3Lab Agent Bar and version 1.2.2:
+Part of the T3Lab MCP family. All five share one bridge design, MCP Connection, the T3Lab Agent Bar and version 1.2.3:
 
 | App | Repository | How it reaches the app |
 |---|---|---|
@@ -270,6 +270,7 @@ agent (`tests/mock_tekla.py`), not inside Tekla.
 | 1.2.0 | Settings renamed **MCP Connection**: one Connect press per AI app, with the app's logo and the result of writing its config; rounded window. The Agent Bar footer has **MCP Connection** and **Update**. **Update** checks GitHub for a newer release and installs it for this user (otherwise reloads the MCP server). Agent Cursors: new cursor look, smoother gestures, labels when zoomed out. |
 | 1.2.1 | Agent Cursors bar keeps its buttons when made smaller; titles shown once (caption only); a theme picked in MCP Connection applies and saves at once, and the in-app bars follow it; new T3Lab caption icon; MCP Connection is one layer (cards only). |
 | 1.2.2 | The full "Agent Cursors" heading is back beside the T3Lab wordmark in the Agent Bar (Archicad, Tekla) and the SketchUp bar (the AutoCAD palette keeps it in the caption only); the Revit Agent Cursors card has a 1 px edge and a soft shadow again. |
+| 1.2.3 | Rounded buttons are drawn smooth (no jagged corners) in MCP Connection and the Agent Bar; new ribbon / toolbar icons in ink + T3Lab orange (Agent Cursors, MCP Connection, Update), light and night sets. |
 | 1.1.0 | Default tier `trusted`: `run_macro` now needs tier `experimental` (a tier already saved in MCP Connection is kept). Review before apply (`dry_run` / `preview_token`), wire token, commit on error. Release workflow: a push to `main` no longer replaces the files of a version that is already published (run the workflow by hand for that). |
 | 1.0.0 | First release, version 1.0.0 for every T3Lab MCP (Revit, CAD, SketchUp, Archicad, Tekla): Tekla Open API agent (Tekla Structures 2023–2026) with 23 tools, stdio bridge + CLI, fair queue (`tekla_busy`), Pause on the T3Lab Agent Bar, MCP Settings. |
 
