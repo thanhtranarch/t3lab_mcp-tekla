@@ -29,6 +29,7 @@ it (the same search as install.ps1), else settings.json in Notepad.
 Standard library only (tkinter for the window), Python 3.8+.
 """
 
+import base64
 import glob
 import json
 import math
@@ -37,10 +38,12 @@ import queue
 import re
 import shutil
 import signal
+import struct
 import subprocess
 import sys
 import threading
 import time
+import zlib
 
 APPDATA = os.environ.get("APPDATA") or os.path.expanduser("~")
 TITLE = "MCP Connection"                                  # the window, and the add-in's button that opens it
@@ -67,6 +70,126 @@ WAIT_MIN, WAIT_MAX = 5, 600
 AI_APPS = "Claude Desktop, Claude Code, Codex, Cursor, VS Code, GitHub Copilot, Gemini CLI, Windsurf and Antigravity"
 NO_WINDOW = 0x08000000 if os.name == "nt" else 0          # CREATE_NO_WINDOW
 NEW_GROUP = 0x00000200 if os.name == "nt" else 0          # CREATE_NEW_PROCESS_GROUP
+
+
+# --------------------------------------------------------------------------- smooth corners
+# A Tk canvas draws polygons and ovals without anti-aliasing, so on Windows a pill's curve steps (jagged).
+# round_rect (in run) draws the straight parts as rectangles and each corner as a small PNG whose edge pixels
+# are part-transparent: the coverage of the pixel by the shape, sampled SS x SS times.
+SS = 4
+
+
+def corner_cover(r, ring=False):
+    """The top-left corner of a rounded shape of radius r, k x k pixels (k = ceil r): [row][col] -> (outer, inner).
+
+    outer: how much of the pixel the shape covers (0..1); inner: the same for the shape 1 px inside it (the fill
+    within a 1 px outline), 0 when there is no ring. The shape runs on past the block to the right and down."""
+    k = int(math.ceil(r))
+    rows = []
+    for j in range(k):
+        row = []
+        for i in range(k):
+            out = inn = 0
+            for sj in range(SS):
+                dy = max(r - (j + (sj + 0.5) / SS), 0.0)
+                for si in range(SS):
+                    dx = max(r - (i + (si + 0.5) / SS), 0.0)
+                    d2 = dx * dx + dy * dy
+                    if d2 <= r * r:
+                        out += 1
+                        if ring and r > 1 and d2 <= (r - 1) * (r - 1) and i + (si + 0.5) / SS >= 1 and j + (sj + 0.5) / SS >= 1:
+                            inn += 1
+            row.append((out / float(SS * SS), inn / float(SS * SS)))
+        rows.append(row)
+    return rows
+
+
+def png_rgba(w, h, rows):
+    """A PNG (bytes) from rows of (r, g, b, a) tuples, 0..255."""
+    def chunk(tag, data):
+        return struct.pack(">I", len(data)) + tag + data + struct.pack(">I", zlib.crc32(tag + data) & 0xFFFFFFFF)
+    raw = b"".join(b"\x00" + bytes(bytearray(v for px_ in row for v in px_)) for row in rows)
+    return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 6, 0, 0, 0))
+            + chunk(b"IDAT", zlib.compress(raw, 9)) + chunk(b"IEND", b""))
+
+
+def corner_png(cover, kx, ky, flip_x, flip_y, fill, outline):
+    """One corner (kx x ky pixels, taken from the top-left cover and mirrored) as PNG bytes. fill / outline: (r, g, b)."""
+    rows = []
+    for j in range(ky):
+        row = []
+        for i in range(kx):
+            a, b = cover[ky - 1 - j if flip_y else j][kx - 1 - i if flip_x else i]
+            if a <= 0:
+                row.append((0, 0, 0, 0))
+                continue
+            if outline is None:
+                rgb = fill
+            else:
+                rgb = tuple(int(round((o * (a - b) + f * b) / a)) for o, f in zip(outline, fill))
+            row.append(rgb + (int(round(255 * a)),))
+        rows.append(row)
+    return png_rgba(kx, ky, rows)
+
+
+def smooth_round(tk, cache, c, x1, y1, x2, y2, r, fill, outline="", tag="shape"):
+    """A rounded rectangle on Tk canvas c; x2, y2 are its last pixels. The straight parts are rectangles, each corner an
+    anti-aliased image (corner_png), so the curve is smooth. r = half the height: a pill; r = half the side: a circle.
+
+    cache keeps the images (Tk drops one Python no longer holds): one dict per window. outline: a 1 px edge."""
+    x1, y1, x2, y2 = (int(round(v)) for v in (x1, y1, x2, y2))
+    w, hh = x2 - x1 + 1, y2 - y1 + 1
+    if w < 1 or hh < 1:
+        return
+    r = max(0.0, min(float(r), w / 2.0, hh / 2.0))
+    ring = bool(outline) and outline != fill
+    if r < 1:
+        c.create_rectangle(x1, y1, x2 + 1, y2 + 1, fill=fill, width=0, tags=tag)
+        if ring:
+            c.create_rectangle(x1, y1, x2, y2, outline=outline, width=1, tags=tag)
+        return
+    k = int(math.ceil(r))
+    kl, kt = min(k, (w + 1) // 2), min(k, (hh + 1) // 2)
+    kr, kb = min(k, w - kl), min(k, hh - kt)
+    key = (r, kl, kt, kr, kb, fill, outline if ring else "")
+    imgs = cache.get(key)
+    if imgs is None:
+        if len(cache) > 400:                      # a window resized many times: start the cache again
+            cache.clear()
+        cover = cache.get(("cover", r, ring))
+        if cover is None:
+            cover = corner_cover(r, ring)
+        f = tuple(v // 257 for v in c.winfo_rgb(fill))
+        o = tuple(v // 257 for v in c.winfo_rgb(outline)) if ring else None
+        try:
+            imgs = [tk.PhotoImage(master=c, data=base64.b64encode(corner_png(cover, kx, ky, fx, fy, f, o)).decode("ascii"))
+                    for kx, ky, fx, fy in ((kl, kt, False, False), (kr, kt, True, False), (kl, kb, False, True), (kr, kb, True, True))
+                    if kx > 0 and ky > 0]
+        except tk.TclError:                       # a Tk without PNG (before 8.6): the stepped polygon
+            imgs = False
+        cache[key] = imgs
+        cache[("cover", r, ring)] = cover
+    if not imgs:
+        n = max(4, int(r))
+        pts = []
+        for cx, cy, a0 in ((x2 - r, y1 + r, -90), (x2 - r, y2 - r, 0), (x1 + r, y2 - r, 90), (x1 + r, y1 + r, 180)):
+            for i in range(n + 1):
+                a = math.radians(a0 + 90.0 * i / n)
+                pts.extend((cx + r * math.cos(a), cy + r * math.sin(a)))
+        c.create_polygon(pts, fill=fill, outline=outline or fill, tags=tag)
+        return
+    X, Y = x2 + 1, y2 + 1
+    for a, b, cc, d in ((x1, y1 + kt, X, Y - kb), (x1 + kl, y1, X - kr, y1 + kt), (x1 + kl, Y - kb, X - kr, Y)):
+        if cc > a and d > b:                      # the outline colour first, the fill 1 px inside it
+            c.create_rectangle(a, b, cc, d, fill=outline if ring else fill, width=0, tags=tag)
+    if ring:
+        for a, b, cc, d in ((x1 + 1, y1 + kt, X - 1, Y - kb), (x1 + kl, y1 + 1, X - kr, y1 + kt), (x1 + kl, Y - kb, X - kr, Y - 1)):
+            if cc > a and d > b:
+                c.create_rectangle(a, b, cc, d, fill=fill, width=0, tags=tag)
+    spots = [(x, y) for (x, y), kx, ky in (((x1, y1), kl, kt), ((X - kr, y1), kr, kt), ((x1, Y - kb), kl, kb), ((X - kr, Y - kb), kr, kb))
+             if kx > 0 and ky > 0]
+    for img, (x, y) in zip(imgs, spots):
+        c.create_image(x, y, image=img, anchor="nw", tags=tag)
 
 
 def host_name(text):
@@ -734,18 +857,10 @@ def run(host, tab="connect", pending=None):
         threading.Thread(target=work, daemon=True).start()
 
     # -- shapes: Tk frames are square, a canvas draws the rounded shape and a frame inside holds the widgets
+    corners = {}                                  # the anti-aliased corner images, kept while the window is open
+
     def round_rect(c, x1, y1, x2, y2, r, fill, tag="shape", outline=""):
-        r = max(0, min(r, (x2 - x1) / 2.0, (y2 - y1) / 2.0))
-        if r < 1:
-            return c.create_rectangle(x1, y1, x2, y2, fill=fill, outline=outline or fill, tags=tag)
-        # The corners are real quarter circles (a smoothed polygon cuts them at half the radius, so they read as square).
-        n = max(4, int(r))
-        pts = []
-        for cx, cy, a0 in ((x2 - r, y1 + r, -90), (x2 - r, y2 - r, 0), (x1 + r, y2 - r, 90), (x1 + r, y1 + r, 180)):
-            for k in range(n + 1):
-                a = math.radians(a0 + 90.0 * k / n)
-                pts.extend((cx + r * math.cos(a), cy + r * math.sin(a)))
-        return c.create_polygon(pts, fill=fill, outline=outline or fill, tags=tag)
+        smooth_round(tk, corners, c, x1, y1, x2, y2, r, fill, outline, tag)
 
     class Box(tk.Canvas):
         """A rounded, solid surface. expand: it fills what it is given; else it is as tall as what is inside.
@@ -881,7 +996,7 @@ def run(host, tab="connect", pending=None):
             round_rect(self, 0, 0, w - 1, hh - 1, hh / 2.0, P["focus"] if on else P["s4"])
             k = hh - S(4)
             x = w - S(2) - k if on else S(2)
-            self.create_oval(x, S(2), x + k - 1, S(2) + k - 1, fill=P["s1"], outline=P["s1"])
+            round_rect(self, x, S(2), x + k - 1, S(2) + k - 1, k / 2.0, P["s1"])
 
     class Spinner(tk.Canvas):
         def __init__(self, parent):
@@ -928,7 +1043,7 @@ def run(host, tab="connect", pending=None):
 
     def dot(parent, colour):
         c = tk.Canvas(parent, width=S(6), height=S(6), bg=parent["bg"], highlightthickness=0)
-        c.create_oval(0, 0, S(6) - 1, S(6) - 1, fill=colour, outline=colour)
+        round_rect(c, 0, 0, S(6) - 1, S(6) - 1, S(6) / 2.0, colour)
         return c
 
     def line(parent):

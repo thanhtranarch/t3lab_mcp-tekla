@@ -295,6 +295,23 @@ def main():
     check("settings set queue_wait_s=inf: exit 2, no crash", code == 2, out)
     check("saved_at: the file's time", abs((s.saved_at(host) or 0) - os.path.getmtime(path)) < 1)
 
+    # 8. smooth corners: a pill's corner is part-covered at the curve (anti-aliased), full inside, empty outside; a valid PNG
+    cover = s.corner_cover(12.0)
+    check("corner_cover: 12 x 12, empty at the very corner, full at the centre side", len(cover) == 12 and len(cover[0]) == 12
+          and cover[0][0][0] == 0 and cover[11][11][0] == 1, cover[0][:3])
+    edge = [a for row in cover for a, _ in row if 0 < a < 1]
+    check("corner_cover: the curve has part-covered pixels", len(edge) >= 10, len(edge))
+    ring = s.corner_cover(12.0, ring=True)
+    check("corner_cover ring: the inner shape is inside the outer", all(b <= a for row in ring for a, b in row))
+    png = s.corner_png(cover, 12, 12, True, False, (10, 10, 10), None)
+    import struct as _st
+    import zlib as _z
+    w, h = _st.unpack(">II", png[16:24])
+    idat = png[png.index(b"IDAT") + 4:png.index(b"IEND") - 8]
+    raw = _z.decompress(idat)
+    check("corner_png: a 12 x 12 RGBA PNG", png[:8] == b"\x89PNG\r\n\x1a\n" and (w, h) == (12, 12) and len(raw) == 12 * (1 + 12 * 4))
+    check("corner_png flip_x: the transparent pixel is top right", raw[1 + 11 * 4 + 3] == 0 and raw[1 + 3] > 0)
+
     print("\n{} failure(s)".format(len(FAILED)))
     return 1 if FAILED else 0
 

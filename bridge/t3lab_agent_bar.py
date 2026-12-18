@@ -524,6 +524,11 @@ def run():
         except (ImportError, KeyError, tk.TclError):
             pass
     set_icon()
+    try:   # smooth (anti-aliased) pills and dots from t3lab_mcp_settings.py next to this file; without it, Tk's stepped shapes
+        from t3lab_mcp_settings import smooth_round, WORDMARK
+    except ImportError:
+        smooth_round, WORDMARK = None, {}
+    corners = {}
     family = "Segoe UI" if os.name == "nt" else "Inter"
     f_base = tkfont.Font(family=family, size=9)
     f_bold = tkfont.Font(family=family, size=9, weight="bold")
@@ -551,12 +556,20 @@ def run():
     def draw_header():
         p = P()
         mark.delete("all")
-        polys, (dx, dy, dr) = wordmark_polygons(WM_PX, 0, 1)
-        for pts, hole in sorted(polys, key=lambda x: x[1]):
-            mark.create_polygon([c for xy in pts for c in xy], fill=p["bg"] if hole else p["text"], outline="")
-        mark.create_oval(dx - dr, dy - dr, dx + dr, dy + dr, fill=SIGNAL, outline="")
+        data = WORDMARK.get(("night" if state["dark"] else "paper", WM_PX))
+        try:     # the same anti-aliased wordmark as MCP Connection; else the drawn one
+            state["wordmark"] = tk.PhotoImage(data="".join(data)) if data else None
+        except tk.TclError:
+            state["wordmark"] = None
+        if state["wordmark"] is not None:
+            mark.create_image(0, 1, image=state["wordmark"], anchor="nw")
+        else:
+            polys, (dx, dy, dr) = wordmark_polygons(WM_PX, 0, 1)
+            for pts, hole in sorted(polys, key=lambda x: x[1]):
+                mark.create_polygon([c for xy in pts for c in xy], fill=p["bg"] if hole else p["text"], outline="")
+            mark.create_oval(dx - dr, dy - dr, dx + dr, dy + dr, fill=SIGNAL, outline="")
         close.delete("all")
-        close.create_oval(1, 1, 21, 21, fill=p["card"], outline="")
+        round_rect(close, 1, 1, 21, 21, 10, fill=p["card"])
         close.create_line(8, 8, 14, 14, fill=p["text2"], width=1.4)
         close.create_line(14, 8, 8, 14, fill=p["text2"], width=1.4)
 
@@ -619,11 +632,14 @@ def run():
     pills2.pack(fill="x", pady=(6, 0))
     buttons = []
 
-    def round_rect(c, x0, y0, x1, y1, r, **kw):
+    def round_rect(c, x0, y0, x1, y1, r, fill, outline=""):
+        """The shape spans x0..x1, y0..y1 (as a Tk rectangle): smooth where smooth_round is there."""
+        if smooth_round:
+            return smooth_round(tk, corners, c, x0, y0, x1 - 1, y1 - 1, r, fill, outline, "shape")
         r = min(r, (x1 - x0) / 2, (y1 - y0) / 2)
         pts = [x0 + r, y0, x1 - r, y0, x1, y0, x1, y0 + r, x1, y1 - r, x1, y1, x1 - r, y1, x0 + r, y1, x0, y1, x0, y1 - r,
                x0, y0 + r, x0, y0]
-        return c.create_polygon(pts, smooth=True, **kw)
+        return c.create_polygon(pts, smooth=True, fill=fill, outline=outline)
 
     def button(text, cmd, parent=None):
         """A grey pill (T3Style Pill): the text on Raised, no border."""
@@ -659,7 +675,7 @@ def run():
         s.delete("all")
         round_rect(s, 0, 3, 26, 17, 7, fill=(INFO_NIGHT if state["dark"] else INFO) if on else p["track"], outline="")
         kx = 19 if on else 7
-        s.create_oval(kx - 5, 5, kx + 5, 15, fill="#FFFFFF", outline="")
+        round_rect(s, kx - 5, 5, kx + 5, 15, 5, fill="#FFFFFF")
         s.create_text(33, 10, text=s.text, anchor="w", font=f_base, fill=p["text"])
 
     def clear():
@@ -769,7 +785,7 @@ def run():
 
     def dot(parent, color, size=6):
         c = tk.Canvas(parent, width=size + 2, height=size + 2, bg=parent["bg"], highlightthickness=0, bd=0)
-        c.create_oval(1, 1, size + 1, size + 1, fill=color, outline="")
+        round_rect(c, 1, 1, size + 1, size + 1, size / 2.0, fill=color)
         return c
 
     def dart(parent, color, size=13):
