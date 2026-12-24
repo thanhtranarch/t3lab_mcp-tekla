@@ -21,6 +21,9 @@ jobs:
         with:
           python-version: "3.12"
       - run: python -I tests/test_last_release.py
+        # Windows PowerShell, as Update from the app runs in: a PowerShell 7 parent hands its PSModulePath down, and the
+        # install.ps1 of 1.2.4, in Windows PowerShell, would then load the Archive module of version 7.
+        shell: powershell
 
   publish:
     needs: update
