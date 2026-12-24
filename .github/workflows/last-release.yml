@@ -1,0 +1,51 @@
+name: Last release
+
+# This repository moved to thanhtranarch/t3lab_mcp. Copies up to 1.2.4 still ask this repository for updates, so it gets
+# one more release: the files of t3lab_mcp v1.3.0, unchanged (SHA-256 in last-release.sha256). 1.3.0 asks the new repository.
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  update:
+    # A real 1.2.4 on Windows, updated by its own Update button code to 1.3.0.
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -I tests/test_last_release.py
+        # Windows PowerShell, as Update from the app runs in: a PowerShell 7 parent hands its PSModulePath down, and the
+        # install.ps1 of 1.2.4, in Windows PowerShell, would then load the Archive module of version 7.
+        shell: powershell
+
+  publish:
+    needs: update
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write   # used by the last step only, on main
+    steps:
+      - uses: actions/checkout@v4
+      - name: Files of t3lab_mcp v1.3.0, checked
+        run: |
+          mkdir dist
+          while read -r sha name; do
+            curl -fsSL --retry 3 -o "dist/$name" "https://github.com/thanhtranarch/t3lab_mcp/releases/download/v1.3.0/$name"
+          done < last-release.sha256
+          (cd dist && sha256sum -c ../last-release.sha256)
+      - name: install.ps1 (Update in 1.2.4 runs the one of the release)
+        run: cp scripts/install.ps1 dist/
+      - name: GitHub Release
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view v1.3.0 >/dev/null 2>&1; then echo "v1.3.0 is already published"; exit 0; fi
+          gh release create v1.3.0 dist/* --target "$GITHUB_SHA" --title "T3Lab Tekla MCP 1.3.0" \
+            --notes "Last release here: this MCP moved to https://github.com/thanhtranarch/t3lab_mcp. The files are the ones of its v1.3.0; from this version on, Update asks the new repository."
