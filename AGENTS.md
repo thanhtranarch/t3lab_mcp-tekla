@@ -1,5 +1,8 @@
 # AGENTS.md — T3Lab Tekla MCP
 
+**This repository moved to [t3lab_mcp](https://github.com/thanhtranarch/t3lab_mcp) (`hosts/tekla`): change the code there, not here.** Only the last release
+(`.github/workflows/last-release.yml`) is kept here, for copies up to 1.2.4 that still ask this repository for updates.
+
 | Part | Path | Notes |
 |---|---|---|
 | Agent (`T3LabTekla.exe`) | `src/T3LabTekla.Agent/` | .NET Framework 4.8, Tekla Open API from NuGet, one build per Tekla version: `dotnet build src/T3LabTekla.Agent -c Release -p:TeklaVersion=<2023\|2024\|2025\|2026>`. A process next to Tekla (the Open API is out of process): TCP 127.0.0.1:48930-48938, one JSON object per line (same wire as the Revit / CAD / SketchUp MCPs). Exits when Tekla closes. |
